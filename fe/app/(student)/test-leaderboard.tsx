@@ -12,13 +12,14 @@ import { ROUTES } from '@/src/navigation/routes';
 
 const n = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
 
-/** The top ten with your own position. School tests show only your position. Hide your name in Edit profile. */
+/** Everyone's rank, with your own position on top. School tests show only your position. Hide your name in Edit profile. */
 export default function TestLeaderboardRoute() {
   const router = useRouter();
   const { color, type, space, radius } = useTheme();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const q = useQuery({ queryKey: ['leaderboard', id], queryFn: () => getLeaderboard(id as string), enabled: !!id, retry: false });
+  const { id } = useLocalSearchParams<{ id: string; all?: string }>();
+  // The whole board (Expand more on the result page).
+  const q = useQuery({ queryKey: ['leaderboard', id, 'all'], queryFn: () => getLeaderboard(id as string, true), enabled: !!id, retry: false });
   const pending = q.error instanceof ApiError && q.error.code === 'results_pending';
   const d = q.data;
 

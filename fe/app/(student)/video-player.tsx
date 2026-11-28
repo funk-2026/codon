@@ -13,6 +13,7 @@ import { getContentItem, ContentItem, sendHeartbeat, setLectureCompleted, type L
 import { submitFeedback } from '@/src/api/feedback';
 import { PLAYBACK_SPEEDS, speedLabel } from '@/src/video/lectureState';
 import { LecturePdfDownloads } from '@/src/content/LecturePdfDownloads';
+import { secondsToClock } from '@/src/csv/parse';
 import { downloadVideo, listDownloads, mp4Url } from '@/src/video/downloads';
 import { MediaImage } from '@/src/rich';
 
@@ -44,6 +45,7 @@ export default function VideoPlayerRoute() {
   const resumeAt = useRef(0);
   const [content, setContent] = useState<ContentItem | null>(null);
   const [pdfs, setPdfs] = useState<LecturePDFs | null>(null);
+  const [marks, setMarks] = useState<{ id: string; seconds: number; label: string }[]>([]);
   const [videoUrl, setVideoUrl] = useState<string | undefined>(undefined);
   type Meta = { subject?: string; chapter?: string; qbank?: string; completed: boolean };
   const [cover, setCover] = useState<import('@/src/rich/ast').MediaView | undefined>();
@@ -76,6 +78,7 @@ export default function VideoPlayerRoute() {
         if (res.url) start({ id: String(id), title: res.content.title, url: res.url });
         track('video.started', { resumed: resumeAt.current > 0 });
         setPdfs(pdfsOf(res));
+        setMarks(res.timestamps ?? []);
         setCover(res.chapter_cover);
         void listDownloads().then((all) => setDl(all.some((d) => d.id === String(id)) ? { state: 'done', pct: 1 } : { state: 'idle', pct: 0 }));
         setMeta({ subject: res.subject_name, chapter: res.chapter_name, qbank: res.related_qbank_test_id, completed: !!res.is_completed });
@@ -406,6 +409,22 @@ export default function VideoPlayerRoute() {
                 <Text style={[type['type/h2'], { color: color('text/primary') }]}>{content?.title || 'Loading...'}</Text>
                 <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>{content?.author_name ?? ''}</Text>
               </View>
+
+              {marks.length ? (
+                <View style={{ marginTop: space.sm, gap: 2 }}>
+                  <Text style={[type['type/overline'], { color: color('text/tertiary') }]}>TIMESTAMPS</Text>
+                  {marks.map((m) => {
+                    const here = currentTime >= m.seconds && !marks.some((n) => n.seconds > m.seconds && currentTime >= n.seconds);
+                    return (
+                      <Pressable key={m.id} onPress={() => { player.currentTime = m.seconds; if (!player.playing) player.play(); }} accessibilityRole="button" accessibilityLabel={`Jump to ${m.label} at ${secondsToClock(m.seconds)}`}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 40 }}>
+                        <Text style={[type['type/body-m-medium'], { color: color('accent/default'), width: 64 }]}>{secondsToClock(m.seconds)}</Text>
+                        <Text style={[type['type/body-m'], { color: here ? color('accent/default') : color('text/primary'), flex: 1, fontWeight: here ? '600' : '400' }]} numberOfLines={2}>{m.label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
 
               {pdfs ? <LecturePdfDownloads pdfs={pdfs} title={content?.title ?? 'Lecture'} /> : null}
 

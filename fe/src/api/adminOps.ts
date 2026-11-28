@@ -77,8 +77,11 @@ export type AdminHomeUpdate = {
   is_active: boolean;
   starts_at?: string | null;
   ends_at?: string | null;
+  media_id?: string | null;
+  youtube_url?: string;
+  live_at?: string | null;
 };
-export type HomeUpdateInput = Partial<{ title: string; body: string; cta_label: string; cta_route: string; order_index: number; is_active: boolean; starts_at: string | null; ends_at: string | null }>;
+export type HomeUpdateInput = Partial<{ title: string; body: string; cta_label: string; cta_route: string; order_index: number; is_active: boolean; starts_at: string | null; ends_at: string | null; media_id: string; youtube_url: string; live_at: string }>;
 export type HomeMessageInput = { name?: string; quote?: string; media_id?: string; is_active?: boolean };
 export const adminGetHomeMessage = () => apiFetch<{ message: import('./discover').HomeMessage | null; media: import('@/src/rich/ast').MediaMap }>('/admin/home-message');
 export const adminSetHomeMessage = (b: HomeMessageInput) => apiFetch<{ message: import('./discover').HomeMessage; media: import('@/src/rich/ast').MediaMap }>('/admin/home-message', { method: 'PUT', body: JSON.stringify(b) });

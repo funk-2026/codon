@@ -125,6 +125,8 @@ func RegisterCore(api *gin.RouterGroup, d *CoreDeps) {
 		teacher.GET("/content", d.ContentH.ListTeacherContent)
 		teacher.GET("/content/:id", d.ContentH.TeacherGetContent)
 		teacher.POST("/content/:id/publish", d.ContentH.PublishContent)
+		teacher.GET("/content/:id/timestamps", d.ContentH.ListTimestamps)
+		teacher.PUT("/content/:id/timestamps", d.ContentH.ReplaceTimestamps)
 	}
 
 	// ── Wellness (student) ──
@@ -175,6 +177,7 @@ func RegisterCore(api *gin.RouterGroup, d *CoreDeps) {
 		admin.GET("/users/:id", d.AdminH.GetUser)
 		admin.PATCH("/users/:id/role", d.AdminH.UpdateUserRole)
 		admin.PATCH("/users/:id/teacher-permissions", d.AdminH.UpdateTeacherPermissions)
+		admin.PATCH("/users/:id/teacher-course", d.AdminH.UpdateTeacherCourse)
 		admin.GET("/users/:id/subscription", d.AdminH.GetUserSubscription)
 		admin.GET("/users/:id/sessions", d.AdminH.GetUserSessions)
 		admin.DELETE("/users/:id/sessions", d.AdminH.RevokeAllUserSessions)

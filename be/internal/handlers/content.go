@@ -56,6 +56,9 @@ func (h *ContentHandler) CreateContent(c *gin.Context) {
 		respondErr(c, http.StatusBadRequest, "bad_request", "invalid chapter_id")
 		return
 	}
+	if !requireCourse(c, courseID) {
+		return
+	}
 
 	ct := models.ContentType(req.ContentType)
 	if ct != models.ContentVideo && ct != models.ContentDocument {
@@ -339,7 +342,7 @@ func (h *ContentHandler) TeacherGetContent(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, adminContentDetailResponse{Content: item, URL: resolveContentURL(c.Request.Context(), &item), lecturePDFs: h.lecturePDFsFor(c.Request.Context(), &item, nil)})
+	c.JSON(http.StatusOK, adminContentDetailResponse{Content: item, URL: resolveContentURL(c.Request.Context(), &item), lecturePDFs: h.lecturePDFsFor(c.Request.Context(), &item, nil), Timestamps: listTimestamps(h.DB, item.ID)})
 }
 
 func resolveContentURL(ctx context.Context, item *models.ContentItem) string {
@@ -388,6 +391,9 @@ func (h *ContentHandler) ListTeacherContent(c *gin.Context) {
 	query := h.DB.WithContext(c.Request.Context())
 	if !canManageAllContent(teacher) {
 		query = query.Where("uploaded_by = ?", teacher.ID)
+	}
+	if course := scopedCourseParam(c, c.Query("course_id")); course != "" {
+		query = query.Where("course_id = ?", course)
 	}
 	items, next, err := paged(c, query.Preload("Course"), "content_items", contentKey)
 	if err != nil {
@@ -495,7 +501,7 @@ func (h *ContentHandler) GetContentItem(c *gin.Context) {
 	if n, ok := authorNames(h.DB.WithContext(c.Request.Context()), []uuid.UUID{item.UploadedBy})[item.UploadedBy]; ok {
 		item.AuthorName = &n
 	}
-	resp := getContentResponse{Content: item, URL: resolveContentURL(c.Request.Context(), &item), lecturePDFs: h.lecturePDFsFor(c.Request.Context(), &item, user)}
+	resp := getContentResponse{Content: item, URL: resolveContentURL(c.Request.Context(), &item), lecturePDFs: h.lecturePDFsFor(c.Request.Context(), &item, user), Timestamps: listTimestamps(h.DB, item.ID)}
 	var r models.Rating
 	if h.DB.WithContext(c.Request.Context()).Where("user_id = ? AND item_type = 'content' AND item_id = ?", user.ID, item.ID).First(&r).Error == nil {
 		v := r.Value
@@ -558,7 +564,7 @@ func (h *ContentHandler) AdminGetContent(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, adminContentDetailResponse{Content: item, URL: resolveContentURL(c.Request.Context(), &item), lecturePDFs: h.lecturePDFsFor(c.Request.Context(), &item, nil)})
+	c.JSON(http.StatusOK, adminContentDetailResponse{Content: item, URL: resolveContentURL(c.Request.Context(), &item), lecturePDFs: h.lecturePDFsFor(c.Request.Context(), &item, nil), Timestamps: listTimestamps(h.DB, item.ID)})
 }
 
 // ─── Admin Content Moderation ─────────────────────────────────────────────────
@@ -702,6 +708,8 @@ type getContentResponse struct {
 	Content  models.ContentItem `json:"content"`
 	URL      string             `json:"url,omitempty"`
 	MyRating *int               `json:"my_rating,omitempty"`
+	// Timestamps are the lecture's chapter marks, in time order.
+	Timestamps []models.VideoTimestamp `json:"timestamps"`
 	// ProgressSeconds is where this student left off, so the player can resume. Absent when finished or never started.
 	ProgressSeconds *int `json:"progress_seconds,omitempty"`
 	// Where the lecture sits, whether this student has marked it complete, and the QBank module of the same chapter.
@@ -734,6 +742,7 @@ type adminContentDetailResponse struct {
 	Content models.ContentItem `json:"content"`
 	URL     string             `json:"url,omitempty"`
 	lecturePDFs
+	Timestamps []models.VideoTimestamp `json:"timestamps"`
 }
 
 // validLecturePDFKey accepts only keys from a lecture_pdf upload by this user

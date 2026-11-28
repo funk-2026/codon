@@ -1,7 +1,8 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { Broadcast, CaretRight, FilePdf, UsersThree, ChartBar, ChatCircleText, ClockCounterClockwise, FolderOpen, GearSix, HandHeart, Megaphone, ShieldCheck, Tag, Timer } from 'phosphor-react-native';
+import { Broadcast, Cards, CaretRight, FilePdf, ListChecks, Pulse, TreeStructure, UsersThree, ChartBar, ChatCircleText, ClockCounterClockwise, FolderOpen, GearSix, HandHeart, Megaphone, ShieldCheck, Tag, Timer, VideoCamera } from 'phosphor-react-native';
+import { WorkingCourseBar } from '@/src/course/WorkingCourseBar';
 import { ErrorBanner, Screen, SkeletonBlock, TAB_EDGES } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useAdminSummary } from '@/src/queries/admin';
@@ -12,46 +13,44 @@ import { ROUTES } from '@/src/navigation/routes';
 import { shadow } from '@/src/theme/elevation';
 
 type Tool = { key?: 'feedback'; label: string; text: string; Icon: typeof GearSix; href: Href };
+/**
+ * Two sections only (CR-004 section 16). Section 1: Course Structure, then the content teachers also make, in the one
+ * order used everywhere (Videos, QBank, Test Series, Pulse, Flashcard, Schema, Brain Hack, Board Paper). Section 2:
+ * everything else. Labels follow the renames in section 19.
+ */
 const GROUPS: { title: string; tools: Tool[] }[] = [
   {
-    title: 'CREATE (same tools teachers use)',
+    title: 'COURSE AND CONTENT (same tools teachers use)',
+    tools: [
+      { label: 'Course Structure', text: 'Subjects, chapters, topics; edit, delete, move, import CSV', Icon: TreeStructure, href: ROUTES.admin.courseStructure },
+      { label: 'New Videos', text: 'Upload a video lecture with its PDF and timestamps', Icon: VideoCamera, href: ROUTES.teacher.createContent },
+      { label: 'New QBank', text: 'Chapter practice from questions or a CSV', Icon: ListChecks, href: ROUTES.teacher.createTest },
+      { label: 'Test Series', text: 'Create, rename or delete a series of mocks', Icon: FolderOpen, href: ROUTES.admin.series },
+      { label: 'New Pulse', text: 'One-minute revision items; add one or upload a CSV', Icon: Pulse, href: ROUTES.admin.pulseItems },
+      { label: 'New Flashcard', text: 'Cards for a chapter; add by hand or upload a CSV', Icon: Cards, href: ROUTES.teacher.flashcardDeck },
+      { label: 'New Schema', text: 'Topics, years and questions asked; upload a CSV', Icon: ChartBar, href: ROUTES.admin.schemaTopics },
+      { label: 'New Brain Hack', text: 'An article or short videos', Icon: HandHeart, href: ROUTES.teacher.createBrainHack },
+      { label: 'Board Question Paper', text: 'Boards, subjects and many PDFs at once', Icon: FilePdf, href: ROUTES.admin.boardPapers },
+    ],
+  },
+  {
+    title: 'EVERYTHING ELSE',
     tools: [
       { label: 'New exam', text: 'Grand, Mini or Subject-wise test; live or anytime; in a series', Icon: Timer, href: ROUTES.teacher.createExam },
-      { label: 'Test series', text: 'Create, rename or delete a series of mocks', Icon: FolderOpen, href: ROUTES.admin.series },
-      { label: 'New Q Bank set', text: 'Chapter practice from questions or a CSV', Icon: Tag, href: ROUTES.teacher.createTest },
-      { label: 'New lesson', text: 'Upload a video lecture or a document', Icon: FilePdf, href: ROUTES.teacher.createContent },
-      { label: 'New Brain Hack', text: 'An article or a short video', Icon: HandHeart, href: ROUTES.teacher.createBrainHack },
-      { label: 'New flashcard deck', text: 'Cards for a chapter', Icon: Tag, href: ROUTES.teacher.flashcardDeck },
-      { label: 'All content and questions', text: 'Everything every teacher made, to edit or remove', Icon: ShieldCheck, href: ROUTES.teacher.content },
-    ],
-  },
-  {
-    title: 'COURSE',
-    tools: [{ label: 'Course structure', text: 'Subjects, chapters and what each holds', Icon: FolderOpen, href: ROUTES.admin.courseStructure }],
-  },
-  {
-    title: 'CONTENT',
-    tools: [
-      { label: 'Tags and topics', text: 'Create, merge and browse', Icon: Tag, href: ROUTES.admin.taxonomy },
       { label: 'Wellness articles', text: 'Write what students read in Support', Icon: HandHeart, href: ROUTES.admin.wellness },
-      { label: 'Exams', text: 'Live tests: extend, results time, recompute scores', Icon: Timer, href: ROUTES.admin.exams },
       { label: 'Live content', text: 'Pull something back with a reason', Icon: ShieldCheck, href: ROUTES.admin.liveContent },
-      { label: 'Home banners', text: 'What students see at the top of Home', Icon: Megaphone, href: ROUTES.admin.homeUpdates },
-      { label: 'Documents', text: 'Guides, board papers, Schema PDF', Icon: FilePdf, href: ROUTES.admin.referenceDocs },
-      { label: 'Schema topics', text: 'Add, edit, delete, or import the topic table', Icon: FilePdf, href: ROUTES.admin.schemaTopics },
-      { label: 'Pulse items', text: 'One-minute revision items by chapter', Icon: Tag, href: ROUTES.admin.pulseItems },
-      { label: 'Faculty', text: 'The roster under Our team', Icon: UsersThree, href: ROUTES.admin.faculty },
+      { label: 'Home banners', text: 'Image, YouTube link and "Live on" time', Icon: Megaphone, href: ROUTES.admin.homeUpdates },
       { label: 'Home message', text: 'The note with a photo on Home', Icon: HandHeart, href: ROUTES.admin.homeMessage },
+      { label: 'Documents', text: 'Guides, help files, Schema PDF', Icon: FilePdf, href: ROUTES.admin.referenceDocs },
+      { label: 'Tags and topics', text: 'Create, merge and browse', Icon: Tag, href: ROUTES.admin.taxonomy },
+      { label: 'Exams', text: 'Live tests: extend, results time, recompute scores', Icon: Timer, href: ROUTES.admin.exams },
+      { label: 'Faculty', text: 'The roster under Our team', Icon: UsersThree, href: ROUTES.admin.faculty },
       { label: 'Announcement', text: 'Message every student or teacher', Icon: Broadcast, href: ROUTES.admin.announcements },
-    ],
-  },
-  {
-    title: 'PLATFORM',
-    tools: [
       { label: 'Platform settings', text: 'Verification and custom tests', Icon: GearSix, href: ROUTES.admin.platformSettings },
       { key: 'feedback', label: 'User feedback', text: 'What people sent through Give feedback', Icon: ChatCircleText, href: ROUTES.admin.feedback },
       { label: 'Analytics', text: 'How the platform is used', Icon: ChartBar, href: ROUTES.admin.analyticsOverview },
       { label: 'Audit log', text: 'Who changed what', Icon: ClockCounterClockwise, href: ROUTES.admin.auditLog },
+      { label: 'All content and QBank', text: 'Everything every teacher made, to edit or remove', Icon: ShieldCheck, href: ROUTES.teacher.content },
     ],
   },
 ];
@@ -83,6 +82,10 @@ export default function AdminHomeRoute() {
           <Text style={[type['type/body-m'], { color: color('text/secondary'), marginTop: space['2xs'], minHeight: 22 }]}>
             {waiting > 0 ? `${waiting} item${waiting === 1 ? '' : 's'} waiting for review` : loading ? ' ' : 'Nothing is waiting for review'}
           </Text>
+        </View>
+
+        <View style={{ marginTop: space.md }}>
+          <WorkingCourseBar hint="Every upload defaults to this course." />
         </View>
 
         {summaryQuery.isError ? (

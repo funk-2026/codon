@@ -9,6 +9,7 @@ import { RichField, plainText, type MediaMap, type MediaView } from '@/src/rich'
 import { ApiError } from '@/src/api/client';
 import { createBrainHackApi, getBrainHackCategories, getTeacherBrainHack, submitBrainHack, updateBrainHackApi } from '@/src/api/discover';
 import { ROUTES } from '@/src/navigation/routes';
+import { ArticleView } from '@/src/brainhack/ArticleView';
 
 const DEFAULT_CATS = ['Speed Reading', 'Fourth Book', 'Sleep', 'Breathing'];
 const MAX_BODY = 4000;
@@ -27,6 +28,10 @@ export default function CreateBrainHackRoute() {
   const [cats, setCats] = useState<string[]>(DEFAULT_CATS);
   const [newCat, setNewCat] = useState('');
   const [body, setBody] = useState('');
+  const [intro, setIntro] = useState('');
+  const [takeaway, setTakeaway] = useState('');
+  const [author, setAuthor] = useState('');
+  const [preview, setPreview] = useState(false);
   const [kind, setKind] = useState<'article' | 'video'>('article');
   const [videoUrl, setVideoUrl] = useState('');
   const [length, setLength] = useState('');
@@ -46,6 +51,9 @@ export default function CreateBrainHackRoute() {
         setTitle(h.title);
         setCategory(h.category);
         setBody(h.body);
+        setIntro(h.intro ?? '');
+        setTakeaway(h.takeaway ?? '');
+        setAuthor(h.author_line ?? '');
         setKind(h.kind === 'video' ? 'video' : 'article');
         setVideoUrl(h.video_url ?? '');
         setLength(formatDuration(h.duration_seconds));
@@ -66,7 +74,7 @@ export default function CreateBrainHackRoute() {
     title: title.trim().length < 3 ? 'Give it a title (at least 3 characters).' : title.length > 120 ? 'Keep the title under 120 characters.' : null,
     category: (newCat.trim() || category) ? (newCat.trim().length > 30 ? 'Keep a new category under 30 characters.' : null) : 'Pick a category or type a new one.',
     body: kind === 'video' ? null : plainText(body, 'rich_v1').trim().length < 20 && !/!\[/.test(body) ? 'Write the tip (at least a couple of sentences).' : body.length > MAX_BODY ? 'Too long.' : null,
-    video: kind === 'article' ? null : !/^https:\/\/\S+$/.test(videoUrl.trim()) ? 'Paste the video link. It must start with https://' : null,
+    video: kind === 'article' || !videoUrl ? null : !/^https:\/\/\S+$/.test(videoUrl.trim()) ? 'Paste the video link. It must start with https://' : null,
     length: kind === 'article' || !length.trim() ? null : parseDuration(length) == null ? 'Use minutes and seconds, like 2:30.' : null,
   }), [title, category, newCat, body, kind, videoUrl, length]);
   const valid = !errors.title && !errors.category && !errors.body && !errors.video && !errors.length;
@@ -78,7 +86,7 @@ export default function CreateBrainHackRoute() {
     try {
       const payload = kind === 'video'
         ? { title: title.trim(), category: (newCat.trim() || category)!, kind: 'video' as const, video_url: videoUrl.trim(), duration_seconds: parseDuration(length) ?? 0 }
-        : { title: title.trim(), category: (newCat.trim() || category)!, kind: 'article' as const, body: body.trim(), read_minutes: readMinutes(body) };
+        : { title: title.trim(), category: (newCat.trim() || category)!, kind: 'article' as const, body: body.trim(), read_minutes: readMinutes(body), intro: intro.trim(), takeaway: takeaway.trim(), author_line: author.trim() };
       let id = savedId;
       if (id) await updateBrainHackApi(id, payload);
       else id = (await createBrainHackApi(payload)).id;
@@ -112,10 +120,27 @@ export default function CreateBrainHackRoute() {
         <SelectField label="Category" value={newCat.trim() ? undefined : category} options={cats.map((c) => ({ value: c, label: c }))} onChange={(v) => { setCategory(v); setNewCat(''); }} error={touched ? errors.category : null} />
         <InputField label="Or a new category" value={newCat} onChangeText={setNewCat} maxLength={30} helperText="It appears for students once a Brain Hack in it is published." />
         {kind === 'article' ? (
-          <RichField
-            label="The tip" required value={body} onChange={setBody} media={media} onMedia={(v: MediaView) => setMedia((m) => ({ ...m, [v.id]: v }))}
-            purpose="brain_hack_image" maxChars={MAX_BODY} minLines={8} placeholder="Explain the tip in plain, friendly language. Add a picture if it helps." error={touched ? errors.body : null} maxImages={3}
-          />
+          <>
+            <Text style={[type['type/caption'], { color: color('text/secondary') }]}>Template: Wellness article. Type the text; the app lays it out the same way for every article.</Text>
+            <InputField label="Intro (optional)" value={intro} onChangeText={setIntro} maxLength={400} placeholder="One short line under the title" />
+            <RichField
+              label="Message" required value={body} onChange={setBody} media={media} onMedia={(v: MediaView) => setMedia((m) => ({ ...m, [v.id]: v }))}
+              purpose="brain_hack_image" maxChars={MAX_BODY} minLines={8} placeholder="Type the message. **bold**, __underline__ and # Heading work here." error={touched ? errors.body : null} maxImages={3}
+            />
+            <InputField label="Key takeaway (optional)" value={takeaway} onChangeText={setTakeaway} maxLength={400} multiline />
+            <InputField label="Author line (optional)" value={author} onChangeText={setAuthor} maxLength={120} placeholder="e.g. Dr. Yogesh Desarda" />
+            <TextButton label={preview ? 'Hide preview' : 'Show preview'} onPress={() => setPreview((p) => !p)} />
+            {preview ? (
+              <View style={{ borderWidth: 1, borderColor: color('border/subtle'), borderRadius: 12, padding: space.sm }}>
+                <ArticleView a={{ category: newCat.trim() || category || '', title, intro, body, takeaway, author_line: author }} media={media} />
+              </View>
+            ) : null}
+          </>
+        ) : !videoUrl ? (
+          <View style={{ gap: space.sm }}>
+            <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>Brain Hack videos are uploaded from your phone or Google Drive, like video lectures, and play in the same player. Students see them as Video 1, Video 2, Video 3.</Text>
+            <PrimaryButton label="Open Brain Hack videos" onPress={() => router.replace(ROUTES.teacher.brainHackVideos)} />
+          </View>
         ) : (
           <>
             <InputField label="Video link" value={videoUrl} onChangeText={setVideoUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://" error={touched ? errors.video ?? undefined : undefined} helperText="A link to the video file or stream." />
@@ -125,9 +150,11 @@ export default function CreateBrainHackRoute() {
         <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>{kind === 'article' ? `About ${readMinutes(body)} min read · ` : ''}Goes to an admin for review before students see it.</Text>
       </ScrollView>
 
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: color('bg/surface'), borderTopWidth: 1, borderTopColor: color('border/subtle'), padding: space.md, paddingBottom: space.md + insets.bottom }}>
-        <PrimaryButton label="Submit for review" onPress={() => save(true)} loading={busy === 'submit'} disabled={!!busy || loadingExisting} />
-      </View>
+      {kind === 'video' && !videoUrl ? null : (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: color('bg/surface'), borderTopWidth: 1, borderTopColor: color('border/subtle'), padding: space.md, paddingBottom: space.md + insets.bottom }}>
+          <PrimaryButton label="Submit for review" onPress={() => save(true)} loading={busy === 'submit'} disabled={!!busy || loadingExisting} />
+        </View>
+      )}
     </Screen>
   );
 }

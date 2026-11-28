@@ -15,6 +15,7 @@ import (
 	"codon-backend/internal/models"
 	"codon-backend/internal/services"
 	"codon-backend/internal/settings"
+	"codon-backend/internal/validate"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -533,6 +534,26 @@ func (h *AttemptHandler) GetReview(c *gin.Context) {
 	if sid := c.Query("subject_id"); sid != "" {
 		q = q.Where("q.subject_id = ?", sid)
 	}
+	// Tap-to-review from the result page's By chapter / By difficulty rows, and the Sure / Unsure / Guess filter.
+	if v := c.Query("chapter_id"); v != "" {
+		q = q.Where("q.chapter_id = ?", v)
+	}
+	if v := c.Query("difficulty"); v != "" {
+		q = q.Where("lower(q.difficulty::text) = lower(?)", v)
+	}
+	if v := c.Query("confidence"); v != "" {
+		var want []string
+		for _, k := range strings.Split(v, ",") {
+			if k = strings.TrimSpace(k); validate.OneOf(k, []string{"sure", "unsure", "guess"}) {
+				want = append(want, k)
+			}
+		}
+		if len(want) == 0 {
+			respondErr(c, http.StatusBadRequest, "invalid_confidence", "confidence must be sure, unsure or guess")
+			return
+		}
+		q = q.Where("aa.confidence IN ?", want)
+	}
 	switch c.DefaultQuery("filter", "all") {
 	case "correct":
 		q = q.Where("aa.is_correct IS TRUE")
@@ -659,10 +680,34 @@ func (h *AttemptHandler) GetReview(c *gin.Context) {
 		mc.Add(r.ContentFormat, &reviewItems[i].QuestionText, &reviewItems[i].OptionA, &reviewItems[i].OptionB, &reviewItems[i].OptionC, &reviewItems[i].OptionD, reviewItems[i].Explanation)
 	}
 
-	c.JSON(http.StatusOK, gin.H{
+	out := gin.H{
 		"attempt_id": attemptID, "review": reviewItems, "next_cursor": nilIfEmpty(nextCursor),
 		"media": media.NewService(h.DB).ResolveCollector(ctx, mc, media.URLTTL(testDuration(h.DB, ctx, attempt.TestID))),
-	})
+	}
+	// First page only: the review filter's choices for the WHOLE attempt (every subject in course order, and how
+	// many answers were tagged Sure / Unsure / Guess), so long tests don't miss subjects not yet loaded.
+	if c.Query("cursor") == "" {
+		type facet struct {
+			ID   uuid.UUID `json:"id"`
+			Name string    `json:"name"`
+		}
+		subjects := []facet{}
+		h.DB.WithContext(ctx).Raw(`SELECT DISTINCT s.id, s.name, s.order_index FROM attempt_answers aa
+			JOIN questions q ON q.id = aa.question_id JOIN subjects s ON s.id = q.subject_id
+			WHERE aa.attempt_id = ? ORDER BY s.order_index, s.name`, attemptID).Scan(&subjects)
+		var conf []struct {
+			Confidence string
+			N          int
+		}
+		h.DB.WithContext(ctx).Raw(`SELECT aa.confidence, count(*) AS n FROM attempt_answers aa
+			WHERE aa.attempt_id = ? AND aa.confidence IS NOT NULL AND aa.selected_option IS NOT NULL GROUP BY aa.confidence`, attemptID).Scan(&conf)
+		counts := map[string]int{}
+		for _, r := range conf {
+			counts[r.Confidence] = r.N
+		}
+		out["facets"] = gin.H{"subjects": subjects, "confidence": counts}
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 func nilIfEmpty(s string) interface{} {

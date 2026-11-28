@@ -50,7 +50,7 @@ type qbankSubject struct {
 // Overview godoc
 //
 //	@Summary		QBank by subject: every module with my result saved on it
-//	@Description	One QBank module is one published QBank test. A finished module carries its percentage and the day it was solved; it can be solved once, until the student resets the QBank. `completed` / `total` is the "x / y modules" line. Subjects come as Biology, Chemistry, Physics first.
+//	@Description	One QBank module is one published QBank test. A finished module carries its percentage and the day it was solved; it can be solved once, until the student resets the QBank. `completed` / `total` is the "x / y modules" line. Subjects come in the Course Structure order.
 //	@Tags			QBank
 //	@Security		BearerAuth
 //	@Produce		json
@@ -73,7 +73,7 @@ func (h *QBankHandler) Overview(c *gin.Context) {
 	if courseID != nil {
 		q = q.Where("course_id = ?", *courseID)
 	}
-	q.Find(&subs)
+	q.Where("NOT (? = ANY(hidden_types))", models.SwitchQBank).Order("order_index, name").Find(&subs)
 
 	var rows []struct {
 		TestID               uuid.UUID
@@ -104,7 +104,8 @@ func (h *QBankHandler) Overview(c *gin.Context) {
 		) la ON true
 		WHERE t.module_type = 'qbank' AND t.status = 'published' AND t.origin = 'authored' AND t.archived_at IS NULL
 		  AND (?::uuid IS NULL OR s.course_id = ?::uuid)
-		ORDER BY ch.order_index ASC, ch.name ASC, t.created_at ASC`, user.ID, courseID, courseID).Scan(&rows).Error
+		  AND `+visibleSQL(models.SwitchQBank, "ch.subject_id", "ch.id")+`
+		ORDER BY s.order_index ASC, ch.order_index ASC, ch.name ASC, t.created_at ASC`, user.ID, courseID, courseID).Scan(&rows).Error
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -133,17 +134,6 @@ func (h *QBankHandler) Overview(c *gin.Context) {
 		}
 		bySubject[r.SubjectID] = append(bySubject[r.SubjectID], m)
 	}
-	rank := func(name string) int {
-		switch strings.ToLower(name) {
-		case "biology":
-			return 0
-		case "chemistry":
-			return 1
-		case "physics":
-			return 2
-		}
-		return 3
-	}
 	out := make([]qbankSubject, 0, len(subs))
 	for _, s := range subs {
 		mods := bySubject[s.ID]
@@ -157,13 +147,6 @@ func (h *QBankHandler) Overview(c *gin.Context) {
 			}
 		}
 		out = append(out, qbankSubject{SubjectID: s.ID, Name: s.Name, Completed: done, Total: len(mods), Modules: mods})
-	}
-	for i := 0; i < len(out); i++ {
-		for j := i + 1; j < len(out); j++ {
-			if rank(out[j].Name) < rank(out[i].Name) {
-				out[i], out[j] = out[j], out[i]
-			}
-		}
 	}
 	c.JSON(http.StatusOK, gin.H{"subjects": out})
 }

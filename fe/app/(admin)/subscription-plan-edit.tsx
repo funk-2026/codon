@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CheckCircle, WarningCircle, X } from 'phosphor-react-native';
 import { EmptyState, InputField, PrimaryButton, SkeletonBlock, TextButton, useToast, ScreenHeader, Screen } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { createSubscriptionPlan, updateSubscriptionPlan } from '@/src/api/admin';
+import { adminListSubscriptionPlans, createSubscriptionPlan, updateSubscriptionPlan } from '@/src/api/admin';
+import type { SubscriptionPlan } from '@/src/api/profile';
 import { listCourses } from '@/src/api/courses';
 import type { Course } from '@/src/api/courses';
 import { ROUTES } from '@/src/navigation/routes';
@@ -31,20 +32,27 @@ export default function SubscriptionPlanEditRoute() {
   const queryClient = useQueryClient();
   const loadQuery = useQuery({
     queryKey: ['app-admin-subscription-plan-edit-tsx', id, isEditing],
-    queryFn: () =>
-      // Fetch courses first
-    listCourses().then((res) => {
-        
-        let courses = [];
-        let courseId = '';
-        courses = res.courses || [];
-        if (res.courses && res.courses.length > 0 && !isEditing) {
-          courseId = res.courses[0].id;
-        }
-      
-        return { courses, courseId };
-      }),
+    queryFn: async () => {
+      const res = await listCourses();
+      const courses = res.courses || [];
+      if (!isEditing) return { courses, courseId: courses[0]?.id ?? '', plan: null as SubscriptionPlan | null };
+      // Editing: start from the saved plan (it used to open blank).
+      const plan = (await adminListSubscriptionPlans()).plans.find((p) => p.id === id) ?? null;
+      return { courses, courseId: plan?.course_id ?? '', plan };
+    },
   });
+  const plan = loadQuery.data?.plan ?? null;
+  const isTrial = !!plan?.is_trial;
+  const [order, setOrder] = useState('');
+  useEffect(() => {
+    if (!plan) return;
+    setName(plan.name);
+    setDays(String(plan.duration_days));
+    setPrice(String(plan.price_paise / 100));
+    setBenefits(plan.benefits?.length ? plan.benefits : ['']);
+    setActive(plan.is_active);
+    setOrder(plan.order_index ? String(plan.order_index) : '');
+  }, [plan]);
   const courses = loadQuery.data?.courses ?? [];
   const courseId = loadQuery.data?.courseId ?? '';
   const loading = loadQuery.isPending;
@@ -55,7 +63,8 @@ export default function SubscriptionPlanEditRoute() {
 
 
 
-  const valid = name.trim().length > 0 && days.trim().length > 0 && price.trim().length > 0 && !!courseId && !loading;
+  const valid = name.trim().length > 0 && days.trim().length > 0 && (isTrial || price.trim().length > 0) && !!courseId && !loading
+    && (!isTrial || (Number(days) >= 1 && Number(days) <= 60));
 
   const handleSave = () => {
     if (!valid || saving) return;
@@ -65,10 +74,11 @@ export default function SubscriptionPlanEditRoute() {
       name,
       course_id: courseId,
       duration_days: parseInt(days, 10),
-      price_paise: Math.round(parseFloat(price) * 100), // a float like 499.99 * 100 is 49998.99999, which must not reach the server
+      ...(isTrial ? {} : { price_paise: Math.round(parseFloat(price) * 100) }), // a float like 499.99 * 100 is 49998.99999, which must not reach the server
       currency: 'INR',
       benefits: benefits.filter((b) => b.trim().length > 0),
       is_active: active,
+      ...(order.trim() ? { order_index: parseInt(order, 10) } : {}),
     };
 
     const req = isEditing ? updateSubscriptionPlan(id!, payload) : createSubscriptionPlan(payload);
@@ -169,14 +179,23 @@ export default function SubscriptionPlanEditRoute() {
               keyboardType="number-pad"
               containerStyle={{ flex: 1 }}
             />
-            <InputField
-              label="Price (₹)"
-              value={price}
-              onChangeText={setPrice}
-              keyboardType="number-pad"
-              containerStyle={{ flex: 1 }}
-            />
+            {isTrial ? null : (
+              <InputField
+                label="Price (₹)"
+                value={price}
+                onChangeText={setPrice}
+                keyboardType="number-pad"
+                containerStyle={{ flex: 1 }}
+              />
+            )}
           </View>
+          {isTrial ? (
+            <Text style={[type['type/caption'], { color: color('text/secondary') }]}>
+              The free plan: every student of this course starts on it once, automatically, for this many days (1 to 60). Switch it off below to stop new free trials.
+            </Text>
+          ) : (
+            <InputField label="Order on the payment page (1 = Plan A, 2 = Plan B…)" value={order} onChangeText={(v) => setOrder(v.replace(/[^0-9]/g, ''))} keyboardType="number-pad" />
+          )}
 
           <View>
             <Text style={[type['type/caption'], { color: color('text/secondary') }]}>Benefits</Text>

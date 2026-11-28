@@ -1,3 +1,6 @@
+import { TimestampsEditor, validTimestamps } from '@/src/content/TimestampsEditor';
+import { saveTimestamps } from '@/src/api/content';
+import type { TimestampRow } from '@/src/csv/parse';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +13,7 @@ import { LecturePdfEditor, PDF_FIELD, PDF_KINDS, type PdfKind } from '@/src/cont
 import { createContent } from '@/src/api/teacher';
 import { formatBytes, MAX_VIDEO_BYTES, uploadVideo as uploadVideoFile, type VideoUploadHandle } from '@/src/upload/videoUpload';
 import { listCourses, getCurriculum, type Course } from '@/src/api/courses';
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
 import { defaultCourse } from '@/src/api/courseSelection';
 import { ApiError } from '@/src/api/client';
 import { ChapterPickerSheet } from '@/src/teacher/ChapterPickerSheet';
@@ -44,17 +48,20 @@ export default function CreateContentRoute() {
   // Lecture PDFs (videos only): notes + annotated, uploaded before the lesson is created
   const [pdfs, setPdfs] = useState<Record<PdfKind, { key?: string; name?: string }>>({ annotated: {}, notes: {}, fourth_book: {}, board_questions: {} });
   const [saving, setSaving] = useState(false);
+  const [stamps, setStamps] = useState<TimestampRow[]>([]);
   const [courseId, setCourseId] = useState<string | null>(null);
   const [courses, setCourses] = useState<Course[]>([]);
   const [chapterId, setChapterId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
   const uploadTus = useRef<VideoUploadHandle | null>(null);
 
+  const wc = useWorkingCourse();
   const loadCourseInfo = useCallback(async () => {
     try {
       const res = await listCourses();
-      setCourses(res.courses);
-      const first = defaultCourse(res.courses);
+      const list = wc.locked ? res.courses.filter((c) => c.id === wc.courseId) : res.courses;
+      setCourses(list);
+      const first = defaultCourse(list, wc.courseId);
       if (first) {
         setCourseId(first.id);
         const cRes = await getCurriculum(first.id);
@@ -65,7 +72,7 @@ export default function CreateContentRoute() {
     } catch (err) {
       setLoadError(true);
     }
-  }, []);
+  }, [wc.locked, wc.courseId]);
 
   useEffect(() => {
     loadCourseInfo();
@@ -180,7 +187,8 @@ export default function CreateContentRoute() {
   const canSubmit =
     title.trim().length > 0 &&
     !!courseId && !!chapterId &&
-    (contentType === 'Video' ? videoState === 'ready' : docBody.trim().length > 0);
+    (contentType === 'Video' ? videoState === 'ready' : docBody.trim().length > 0) &&
+    validTimestamps(stamps.filter((r) => r.time.trim() || r.label.trim()));
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -194,6 +202,14 @@ export default function CreateContentRoute() {
         ...(contentType === 'Video' ? { file_key: videoFileKey! } : { body_text: docBody.trim() }),
         ...(contentType === 'Video' ? Object.fromEntries(PDF_KINDS.filter((k) => pdfs[k].key).map((k) => [PDF_FIELD[k], pdfs[k].key])) : {}),
       });
+      const marks = stamps.filter((r) => r.time.trim() || r.label.trim());
+      if (contentType === 'Video' && marks.length) {
+        try {
+          await saveTimestamps(res.id, marks);
+        } catch {
+          show('The video was saved, but the timestamps were not. Add them on the next screen.', 'error');
+        }
+      }
       show('Content saved', 'success');
       router.push({ pathname: ROUTES.teacher.contentPreview, params: { type: contentType, id: res.id } });
     } catch (err) {
@@ -338,6 +354,13 @@ export default function CreateContentRoute() {
             </View>
           )}
         </View>
+
+        {contentType === 'Video' ? (
+          <View style={{ marginTop: space.xl, gap: space.sm }}>
+            <Text style={[type['type/h3'], { color: color('text/primary') }]}>Timestamps</Text>
+            <TimestampsEditor rows={stamps} onChange={setStamps} />
+          </View>
+        ) : null}
 
         {contentType === 'Video' ? (
           <View style={{ marginTop: space.xl, gap: space.sm }}>

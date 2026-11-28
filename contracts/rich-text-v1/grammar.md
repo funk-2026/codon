@@ -14,6 +14,8 @@ A field's `content_format` decides whether it is parsed: `plain` (all legacy row
 | `$$ … $$` on its own (may span lines) | `math_block` |
 | a paragraph that is only `![alt](media:<uuid>)` | `image_block` |
 
+- `# Heading` / `## Subheading`: a line starting with one or two `#` and a space is a heading (slightly larger text). `###` and `#1` stay text.
+
 ## Inlines
 | Syntax | Node |
 |---|---|
@@ -24,6 +26,8 @@ A field's `content_format` decides whether it is parsed: `plain` (all legacy row
 | `\` + one of `\ * ~ ^ $ ! [ ] _` | literal character |
 
 An opening delimiter without a valid closer is literal text. Emphasis never crosses paragraphs.
+
+- `__underlined__` underlines (combines with bold: `**__key__**`). An unclosed `__` stays literal.
 
 ## Projections
 * `plain` — text content only: math → its TeX, images → `[image]`, blocks joined by `\n`.

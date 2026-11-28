@@ -25,19 +25,22 @@ const (
 
 // Node is one AST node (block or inline). Field use depends on Type:
 //
-//	blocks : paragraph{Children} · list{Ordered,Items} · math_block{Tex} · image_block{MediaID,Alt}
-//	inlines: text{Text,Bold,Italic} · sub{Text} · sup{Text} · math{Tex} · image{MediaID,Alt} · break
+//	blocks : paragraph{Children} · heading{Level,Children} · list{Ordered,Items} · math_block{Tex} · image_block{MediaID,Alt}
+//	inlines: text{Text,Bold,Italic,Underline} · sub{Text} · sup{Text} · math{Tex} · image{MediaID,Alt} · break
 type Node struct {
-	Type     string   `json:"type"`
-	Text     string   `json:"text,omitempty"`
-	Bold     bool     `json:"bold,omitempty"`
-	Italic   bool     `json:"italic,omitempty"`
-	Tex      string   `json:"tex,omitempty"`
-	MediaID  string   `json:"media_id,omitempty"`
-	Alt      string   `json:"alt,omitempty"`
-	Ordered  bool     `json:"ordered,omitempty"`
-	Children []Node   `json:"children,omitempty"`
-	Items    [][]Node `json:"items,omitempty"`
+	Type   string `json:"type"`
+	Text   string `json:"text,omitempty"`
+	Bold   bool   `json:"bold,omitempty"`
+	Italic bool   `json:"italic,omitempty"`
+	// Underline is __text__; Level is 1 (#) or 2 (##) on a heading.
+	Underline bool     `json:"underline,omitempty"`
+	Level     int      `json:"level,omitempty"`
+	Tex       string   `json:"tex,omitempty"`
+	MediaID   string   `json:"media_id,omitempty"`
+	Alt       string   `json:"alt,omitempty"`
+	Ordered   bool     `json:"ordered,omitempty"`
+	Children  []Node   `json:"children,omitempty"`
+	Items     [][]Node `json:"items,omitempty"`
 }
 
 // Parse returns the block AST. Plain-format content is a single text paragraph
@@ -53,8 +56,9 @@ func Parse(text, format string) []Node {
 }
 
 var (
-	listRe  = regexp.MustCompile(`^\s{0,3}(?:([-*])|(\d{1,3})\.)\s+(.*)$`)
-	imageRe = regexp.MustCompile(`^!\[([^\]]*)\]\(media:([0-9a-fA-F-]{36})\)$`)
+	listRe    = regexp.MustCompile(`^\s{0,3}(?:([-*])|(\d{1,3})\.)\s+(.*)$`)
+	headingRe = regexp.MustCompile(`^(#{1,2})\s+(\S.*)$`)
+	imageRe   = regexp.MustCompile(`^!\[([^\]]*)\]\(media:([0-9a-fA-F-]{36})\)$`)
 )
 
 func parseBlocks(text string) []Node {
@@ -76,7 +80,7 @@ func parseBlocks(text string) []Node {
 				return
 			}
 		}
-		blocks = append(blocks, Node{Type: "paragraph", Children: parseInline(joined, false, false)})
+		blocks = append(blocks, Node{Type: "paragraph", Children: parseInline(joined, false, false, false)})
 	}
 	flushList := func() {
 		if list != nil {
@@ -127,6 +131,12 @@ func parseBlocks(text string) []Node {
 				}
 			}
 		}
+		if m := headingRe.FindStringSubmatch(trimmed); m != nil {
+			flushPara()
+			flushList()
+			blocks = append(blocks, Node{Type: "heading", Level: len(m[1]), Children: parseInline(strings.TrimSpace(m[2]), false, false, false)})
+			continue
+		}
 		if m := listRe.FindStringSubmatch(line); m != nil {
 			flushPara()
 			ordered := m[2] != ""
@@ -134,7 +144,7 @@ func parseBlocks(text string) []Node {
 				flushList()
 				list = &Node{Type: "list", Ordered: ordered}
 			}
-			list.Items = append(list.Items, parseInline(m[3], false, false))
+			list.Items = append(list.Items, parseInline(m[3], false, false, false))
 			continue
 		}
 		flushList()
@@ -148,14 +158,14 @@ func parseBlocks(text string) []Node {
 func isSpace(b byte) bool { return b == ' ' || b == '\t' || b == '\n' }
 
 // escapable are the characters a backslash may escape.
-const escapable = "\\*~^$![]_"
+const escapable = "\\*~^$![]_#"
 
-func parseInline(s string, bold, italic bool) []Node {
+func parseInline(s string, bold, italic, underline bool) []Node {
 	var out []Node
 	var buf strings.Builder
 	flush := func() {
 		if buf.Len() > 0 {
-			out = append(out, Node{Type: "text", Text: buf.String(), Bold: bold, Italic: italic})
+			out = append(out, Node{Type: "text", Text: buf.String(), Bold: bold, Italic: italic, Underline: underline})
 			buf.Reset()
 		}
 	}
@@ -182,16 +192,25 @@ func parseInline(s string, bold, italic bool) []Node {
 		case c == '*' && i+1 < len(s) && s[i+1] == '*':
 			if j := findClose(s, i+2, "**"); j > 0 {
 				flush()
-				out = append(out, parseInline(s[i+2:j], true, italic)...)
+				out = append(out, parseInline(s[i+2:j], true, italic, underline)...)
 				i = j + 2
 			} else {
 				buf.WriteString("**")
 				i += 2
 			}
+		case c == '_' && i+1 < len(s) && s[i+1] == '_':
+			if j := findClose(s, i+2, "__"); j > 0 {
+				flush()
+				out = append(out, parseInline(s[i+2:j], bold, italic, true)...)
+				i = j + 2
+			} else {
+				buf.WriteString("__")
+				i += 2
+			}
 		case c == '*':
 			if j := findItalicClose(s, i+1); j > 0 {
 				flush()
-				out = append(out, parseInline(s[i+1:j], bold, true)...)
+				out = append(out, parseInline(s[i+1:j], bold, true, underline)...)
 				i = j + 1
 			} else {
 				buf.WriteByte(c)
@@ -326,7 +345,7 @@ func mergeText(in []Node) []Node {
 	for _, n := range in {
 		if n.Type == "text" && len(out) > 0 {
 			last := &out[len(out)-1]
-			if last.Type == "text" && last.Bold == n.Bold && last.Italic == n.Italic {
+			if last.Type == "text" && last.Bold == n.Bold && last.Italic == n.Italic && last.Underline == n.Underline {
 				last.Text += n.Text
 				continue
 			}
@@ -364,7 +383,7 @@ func PlainText(text, format string) string {
 	}
 	for _, b := range Parse(text, format) {
 		switch b.Type {
-		case "paragraph":
+		case "paragraph", "heading":
 			lines = append(lines, inline(b.Children))
 		case "list":
 			for _, it := range b.Items {

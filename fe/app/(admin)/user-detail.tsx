@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TeacherCourseAccess } from '@/src/course/TeacherCourseAccess';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CaretRight, DeviceMobile, Shield, WarningCircle } from 'phosphor-react-native';
@@ -289,6 +290,8 @@ export default function UserDetailRoute() {
                 </View>
                 <Switch value={!!user.can_manage_all_content} onValueChange={togglePermission} disabled={permBusy} trackColor={{ false: color('border/strong'), true: color('accent/default') }} thumbColor={color('bg/surface')} />
               </View>
+              <View style={{ height: 1, backgroundColor: color('border/subtle'), marginVertical: space.sm }} />
+              <TeacherCourseAccess userId={user.id} value={(user as { teacher_course_id?: string | null }).teacher_course_id ?? null} onChanged={() => void queryClient.invalidateQueries({ queryKey: ['admin', 'user', id] })} />
             </View>
           </View>
         ) : null}

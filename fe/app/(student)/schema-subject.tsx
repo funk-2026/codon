@@ -9,6 +9,7 @@ import { chapterAsked, matchesStatus, sortTopics, statusCounts, STATUS_FILTERS, 
 import { useSchema, useSchemaSort } from '@/src/study/useSchema';
 import { TopicRow } from '@/src/study/TopicRow';
 import { StatusBar } from '@/src/study/StatusBar';
+import { Expected, withExpected } from '@/src/study/Expected';
 
 /** A subject's chapters. Tapping a chapter opens its topics right below it; several can be open at once. Order and status filter work here too. */
 export default function SchemaSubjectRoute() {
@@ -27,7 +28,7 @@ export default function SchemaSubjectRoute() {
 
   return (
     <Screen>
-      <ScreenHeader title={subject?.name ?? 'Schema'} />
+      <ScreenHeader title={subject ? withExpected(subject.name, subject.expected) : 'Schema'} />
       {subject ? (
         <View style={{ paddingHorizontal: space.md, marginTop: space.sm, gap: space.xs }}>
           <SegmentedControl options={[{ key: 'idx' as const, label: 'Syllabus order' }, { key: 'frq' as const, label: 'Most asked' }]} value={sort} onChange={setSort} />
@@ -59,7 +60,7 @@ export default function SchemaSubjectRoute() {
                   style={{ padding: space.md, gap: space.xs }}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-                    <Text style={[type['type/h3'], { color: color('text/primary'), flex: 1 }]}>{c.name}</Text>
+                    <Text style={[type['type/h3'], { color: color('text/primary'), flex: 1 }]}>{c.name}<Expected value={c.expected} size="title" /></Text>
                     {filtering ? null : isOpen ? <CaretDown size={18} color={color('text/tertiary')} /> : <CaretRight size={18} color={color('text/tertiary')} />}
                   </View>
                   <StatusBar counts={counts} />

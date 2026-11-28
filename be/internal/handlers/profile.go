@@ -36,6 +36,13 @@ func NewProfileHandler(db *gorm.DB, sub *services.SubscriptionService) *ProfileH
 //	@Router			/api/v1/me [get]
 func (h *ProfileHandler) GetMe(c *gin.Context) {
 	user := middleware.GetUser(c)
+	if user.SelectedCourseID != nil {
+		_ = h.Sub.EnsureTrial(c.Request.Context(), user, *user.SelectedCourseID)
+		var course models.Course
+		if h.DB.WithContext(c.Request.Context()).First(&course, "id = ?", *user.SelectedCourseID).Error == nil {
+			user.SelectedCourse = &course
+		}
+	}
 
 	activeSub, err := h.Sub.ActiveAny(c.Request.Context(), user.ID)
 	if err != nil {
@@ -96,7 +103,11 @@ func (h *ProfileHandler) UpdateMe(c *gin.Context) {
 			respondErr(c, http.StatusBadRequest, "bad_request", "invalid course_id")
 			return
 		}
-		updates["selected_course_id"] = *req.SelectedCourseID
+		if !CourseAllowed(user, course.ID) {
+			respondErr(c, http.StatusForbidden, "course_not_allowed", "you were given another course; ask an admin to change it")
+			return
+		}
+		updates["selected_course_id"] = course.ID
 	}
 
 	if req.LeaderboardOptOut != nil {
@@ -155,6 +166,13 @@ func (h *ProfileHandler) UpdateMe(c *gin.Context) {
 	}
 
 	h.DB.WithContext(c.Request.Context()).First(user, user.ID)
+	if user.SelectedCourseID != nil {
+		_ = h.Sub.EnsureTrial(c.Request.Context(), user, *user.SelectedCourseID)
+		var course models.Course
+		if h.DB.WithContext(c.Request.Context()).First(&course, "id = ?", *user.SelectedCourseID).Error == nil {
+			user.SelectedCourse = &course
+		}
+	}
 	c.JSON(http.StatusOK, user)
 }
 

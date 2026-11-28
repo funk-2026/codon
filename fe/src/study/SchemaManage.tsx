@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MagnifyingGlass, Plus, Trash } from 'phosphor-react-native';
 import { BottomSheet, ConfirmDialog, EmptyState, InputField, PrimaryButton, Screen, ScreenHeader, SecondaryButton, SelectField, SkeletonBlock, TextButton, useToast } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { useCourses } from '@/src/queries/curriculum';
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { WorkingCourseBar } from '@/src/course/WorkingCourseBar';
 import { getCurriculum } from '@/src/api/courses';
 import { ROUTES } from '@/src/navigation/routes';
 import { useAuth } from '@/src/auth/AuthContext';
@@ -20,8 +21,7 @@ export function SchemaManage() {
   const { user } = useAuth();
   const { show } = useToast();
   const qc = useQueryClient();
-  const courses = useCourses();
-  const [courseId, setCourseId] = useState<string | undefined>();
+  const courseId = useWorkingCourse().courseId ?? undefined;
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<ManagedTopic | null>(null);
   const [adding, setAdding] = useState(false);
@@ -45,9 +45,10 @@ export function SchemaManage() {
 
   return (
     <Screen>
-      <ScreenHeader title="Schema topics" right={<TextButton label="Import CSV" onPress={() => router.push(importRoute)} />} />
+      <ScreenHeader title="Schema topics" right={<TextButton label="Upload CSV" onPress={() => router.push(importRoute)} />} />
       <ScrollView contentContainerStyle={{ padding: space.md, gap: space.sm, paddingBottom: space['3xl'] }} keyboardShouldPersistTaps="handled">
-        <SelectField label="Course" value={courseId} options={(courses.data ?? []).map((c) => ({ value: c.id, label: c.name }))} onChange={setCourseId} />
+        <WorkingCourseBar />
+        <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>Topics are the Course Structure topics. Set the number in brackets and the order in Course Structure.</Text>
         {courseId ? (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -69,7 +70,7 @@ export function SchemaManage() {
                   <Text style={[type['type/overline'], { color: color('text/tertiary'), marginTop: space.xs }]}>{g.title.toUpperCase()}</Text>
                   {g.rows.map((t) => (
                     <Pressable key={t.id} onPress={() => setEditing(t)} accessibilityRole="button" style={{ minHeight: 52, backgroundColor: color('bg/surface'), borderRadius: radius.md, paddingHorizontal: space.md, justifyContent: 'center' }}>
-                      <Text style={[type['type/body-m-medium'], { color: color('text/primary') }]}>{t.name}</Text>
+                      <Text style={[type['type/body-m-medium'], { color: color('text/primary') }]}>{t.name}{t.expected != null ? ` (${t.expected})` : ''}</Text>
                       <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>{t.total} questions in {t.rows} rows</Text>
                     </Pressable>
                   ))}

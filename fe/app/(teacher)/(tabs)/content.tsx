@@ -18,32 +18,52 @@ import { bulkSummary, submitAll } from '@/src/teacher/bulkSubmit';
 import { useToast } from '@/src/components';
 import { shadow } from '@/src/theme/elevation';
 import { useRefetchOnFocus } from '@/src/queries/useRefetchOnFocus';
+import { useAuth } from '@/src/auth/AuthContext';
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { WorkingCourseBar } from '@/src/course/WorkingCourseBar';
 
+/**
+ * The 8 content buttons, two rows of four, in the same order as the admin panel (CR-004 sections 16 and 18). Pulse,
+ * Schema and Board Paper open their own screens; the others filter the list below.
+ */
+type Tab = { label: string; segment?: Segment; href?: Href; adminOnly?: boolean };
+const TABS: Tab[] = [
+  { label: 'Videos', segment: 'lessons' },
+  { label: 'QBank', segment: 'qbank' },
+  { label: 'Test Series', segment: 'series' },
+  { label: 'Pulse', href: ROUTES.teacher.pulseItems },
+  { label: 'Flashcard', segment: 'decks' },
+  { label: 'Schema', href: ROUTES.teacher.schemaTopics },
+  { label: 'Brain Hack', segment: 'hacks' },
+  { label: 'Board Paper', href: ROUTES.admin.boardPapers, adminOnly: true },
+];
 const SEGMENTS: { key: Segment; label: string }[] = [
-  { key: 'tests', label: 'Tests' },
-  { key: 'lessons', label: 'Lessons' },
-  { key: 'hacks', label: 'Hacks' },
-  { key: 'decks', label: 'Decks' },
+  { key: 'tests', label: 'Tests' }, { key: 'qbank', label: 'QBank' }, { key: 'series', label: 'Test Series' },
+  { key: 'lessons', label: 'Videos' }, { key: 'hacks', label: 'Brain Hack' }, { key: 'decks', label: 'Flashcard' },
 ];
 
 /** Tests hold two different things, so "+" asks which one. */
 const TEST_CHOICES: { label: string; text: string; href: Href }[] = [
   { label: 'New exam', text: 'A timed test in NEET or school style, live or anytime', href: ROUTES.teacher.createExam },
-  { label: 'New Q Bank set', text: 'Practice questions for a chapter, from questions or a CSV', href: ROUTES.teacher.createTest },
+  { label: 'New QBank', text: 'Practice questions for a chapter, from questions or a CSV', href: ROUTES.teacher.createTest },
 ];
 
 const CREATE: Record<Segment, { label: string; href: Href }> = {
   tests: { label: 'New test', href: ROUTES.teacher.createExam },
-  lessons: { label: 'New lesson', href: ROUTES.teacher.createContent },
+  qbank: { label: 'New QBank', href: ROUTES.teacher.createTest },
+  series: { label: 'New test', href: ROUTES.teacher.createExam },
+  lessons: { label: 'New Videos', href: ROUTES.teacher.createContent },
   hacks: { label: 'New Brain Hack', href: ROUTES.teacher.createBrainHack },
-  decks: { label: 'New deck', href: ROUTES.teacher.flashcardDeck },
+  decks: { label: 'New Flashcard', href: ROUTES.teacher.flashcardDeck },
 };
 
 const EMPTY: Record<Segment, { title: string; text: string }> = {
-  tests: { title: 'No tests yet', text: 'Create an exam (NEET or school style, live or anytime) or a Q Bank set from your own questions or a CSV.' },
-  lessons: { title: 'No lessons yet', text: 'Upload a video lecture or a document for a chapter.' },
-  hacks: { title: 'No Brain Hacks yet', text: 'Share a short, practical tip students can read in a minute.' },
-  decks: { title: 'No decks yet', text: 'Make a deck of quick-recall cards: a prompt on the front, the answer on the back.' },
+  tests: { title: 'No tests yet', text: 'Create an exam (NEET or school style, live or anytime) or a QBank set from your own questions or a CSV.' },
+  qbank: { title: 'No QBank sets yet', text: 'Create chapter practice from your own questions or a CSV.' },
+  series: { title: 'No Test Series tests yet', text: 'Create an exam: NEET or school style, live or anytime.' },
+  lessons: { title: 'No Videos yet', text: 'Upload a video lecture or a document for a chapter.' },
+  hacks: { title: 'No Brain Hacks yet', text: 'Share a short, practical tip, or upload short videos.' },
+  decks: { title: 'No Flashcards yet', text: 'Make quick-recall cards by hand or upload a CSV.' },
 };
 
 const STATUS_CHIPS: { key: ItemStatus | 'all'; label: string }[] = [
@@ -63,6 +83,31 @@ const ICON: Record<ItemType, React.ComponentType<{ size: number; color: string }
   Deck: Cards,
 };
 
+/** Two rows of four buttons. */
+function TabGrid({ active, onPick }: { active: Segment; onPick: (t: Tab) => void }) {
+  const { color, type, space, radius } = useTheme();
+  const { user } = useAuth();
+  const tabs = TABS.filter((t) => !t.adminOnly || user?.role === 'admin');
+  return (
+    <View style={{ gap: space.xs }}>
+      {[tabs.slice(0, 4), tabs.slice(4)].map((row, ri) => (
+        <View key={ri} style={{ flexDirection: 'row', gap: space.xs }}>
+          {row.map((t) => {
+            const on = !!t.segment && t.segment === active;
+            return (
+              <Pressable key={t.label} onPress={() => onPick(t)} accessibilityRole="button" accessibilityState={{ selected: on }}
+                style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderRadius: radius.md, backgroundColor: on ? color('accent/tint') : color('bg/surface'), borderWidth: 1, borderColor: on ? color('accent/default') : color('border/subtle') }}>
+                <Text style={[type['type/caption'], { color: on ? color('accent/default') : color('text/primary'), fontWeight: '600', textAlign: 'center' }]} numberOfLines={2}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+          {row.length < 4 ? Array.from({ length: 4 - row.length }).map((_, i) => <View key={i} style={{ flex: 1 }} />) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const BADGE: Record<ItemStatus, BadgeStatus> = { draft: 'draft', pending: 'pending', approved: 'approved', rejected: 'rejected', published: 'published' };
 
 const isSegment = (v?: string): v is Segment => SEGMENTS.some((s) => s.key === v);
@@ -74,7 +119,8 @@ export default function TeacherContentRoute() {
   const router = useRouter();
   const params = useLocalSearchParams<{ segment?: string; status?: string }>();
 
-  const [segment, setSegment] = useState<Segment>(isSegment(params.segment) ? params.segment : 'tests');
+  const [segment, setSegment] = useState<Segment>(isSegment(params.segment) ? params.segment : 'lessons');
+  const { courseId } = useWorkingCourse();
   const [status, setStatus] = useState<ItemStatus | 'all'>(isStatus(params.status) ? params.status : 'all');
   const [query, setQuery] = useState('');
 
@@ -87,7 +133,7 @@ export default function TeacherContentRoute() {
   const itemsQuery = useTeacherItems();
   useRefetchOnFocus(() => itemsQuery.refetch());
   const items = itemsQuery.data;
-  const shown = useMemo(() => (items ? filterItems(items, { segment, status, query }) : []), [items, segment, status, query]);
+  const shown = useMemo(() => (items ? filterItems(items, { segment, status, query, courseId }) : []), [items, segment, status, query, courseId]);
 
   const open = (item: TeacherItem) =>
     item.type === 'Deck'
@@ -115,7 +161,7 @@ export default function TeacherContentRoute() {
   const create = CREATE[segment];
   const [chooseOpen, setChooseOpen] = useState(false);
   const startCreate = () => (segment === 'tests' ? setChooseOpen(true) : router.push(create.href));
-  const hasAny = (items ?? []).some((i) => filterItems([i], { segment, status: 'all', query: '' }).length > 0);
+  const hasAny = (items ?? []).some((i) => filterItems([i], { segment, status: 'all', query: '', courseId }).length > 0);
 
   return (
     <Screen edges={TAB_EDGES}>
@@ -134,8 +180,11 @@ export default function TeacherContentRoute() {
         </Pressable>
       </View>
 
-      <View style={{ paddingHorizontal: space.md, marginTop: space.md }}>
-        <SegmentedControl options={SEGMENTS} value={segment} onChange={(k) => { setSegment(k); setQuery(''); }} />
+      <View style={{ paddingHorizontal: space.md, marginTop: space.sm }}>
+        <WorkingCourseBar />
+      </View>
+      <View style={{ paddingHorizontal: space.md, marginTop: space.sm }}>
+        <TabGrid active={segment} onPick={(t) => { if (t.href) router.push(t.href); else if (t.segment) { setSegment(t.segment); setQuery(''); } }} />
       </View>
       <View style={{ paddingHorizontal: space.md, marginTop: space.md }}>
         <TreeToolbar
@@ -145,20 +194,20 @@ export default function TeacherContentRoute() {
           chips={{ options: STATUS_CHIPS, value: status, onChange: (k) => setStatus(k as ItemStatus | 'all') }}
         />
       </View>
-      <View style={{ paddingHorizontal: space.md, marginTop: space.xs, alignItems: 'flex-start' }}>
-        <TextButton label="Pulse items (one-minute revision)" onPress={() => router.push(ROUTES.teacher.pulseItems)} />
-        <TextButton label="Schema topics" onPress={() => router.push(ROUTES.teacher.schemaTopics)} />
-        <TextButton label="Test series" onPress={() => router.push(ROUTES.teacher.series)} />
-      </View>
+      {segment === 'series' ? (
+        <View style={{ paddingHorizontal: space.md, marginTop: space.xs, alignItems: 'flex-start' }}>
+          <TextButton label="Manage test series (groups of mocks)" onPress={() => router.push(ROUTES.teacher.series)} />
+        </View>
+      ) : segment === 'decks' ? (
+        <View style={{ paddingHorizontal: space.md, marginTop: space.xs, alignItems: 'flex-start' }}>
+          <TextButton label="Upload flashcards by CSV" onPress={() => router.push(ROUTES.teacher.flashcardImport)} />
+        </View>
+      ) : null}
       <View style={{ paddingHorizontal: space.md, marginTop: space.sm }}>
         <ManageAllBanner />
       </View>
 
-      {segment === 'tests' ? (
-        <View style={{ paddingHorizontal: space.md, marginTop: space.xs, alignItems: 'flex-start' }}>
-          <TextButton label="New Q Bank set instead" onPress={() => router.push(ROUTES.teacher.createTest)} />
-        </View>
-      ) : null}
+
       {status === 'draft' && drafts.length >= 2 ? (
         <View style={{ paddingHorizontal: space.md, marginTop: space.sm, alignItems: 'flex-start' }}>
           <TextButton label={`Send all ${drafts.length} drafts for review`} onPress={() => setBulkOpen(true)} />

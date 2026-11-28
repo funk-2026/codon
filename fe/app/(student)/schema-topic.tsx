@@ -15,7 +15,7 @@ export default function SchemaTopicRoute() {
   const q = useQuery({ queryKey: ['schema-topic', id], queryFn: () => getSchemaTopic(String(id)), enabled: !!id });
   const chosen = years ? years.split('|') : [];
   const d = q.data;
-  const rows = d ? d.rows.filter((r) => chosen.length === 0 || chosen.includes(r.year)) : [];
+  const rows = d ? (d.rows ?? []).filter((r) => chosen.length === 0 || chosen.includes(r.year)) : [];
   const total = rows.reduce((n, r) => n + r.questions, 0);
   const most = Math.max(0, ...rows.map((r) => r.questions));
   const cell = { padding: space.sm, borderColor: color('border/strong'), borderWidth: 0.5 } as const;

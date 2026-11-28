@@ -70,6 +70,8 @@ export type GetContentResponse = LecturePDFs & {
   chapter_cover?: import('@/src/rich/ast').MediaView;
   content: ContentItem;
   url?: string; // Pre-signed URL for document, or HLS URL for video
+  /** Chapter marks of the lecture, in time order. */
+  timestamps?: { id: string; seconds: number; label: string }[];
 };
 
 /** GET /api/v1/content/:id (Student - Requires BE implementation) */
@@ -113,3 +115,10 @@ export const setLectureCompleted = (id: string, completed: boolean) =>
 export type VideoCompletion = { id: string; title: string; subject: string; chapter: string; completed_at: string };
 /** GET /me/video-completions: lectures I completed, newest first. */
 export const listVideoCompletions = () => apiFetch<{ completions: VideoCompletion[] }>('/me/video-completions').then((r) => r.completions ?? []);
+
+// ── Lecture timestamps (CR-004 section 22) ──────────────────────────────────
+export type VideoTimestamp = { id: string; seconds: number; label: string; position: number };
+export const getTimestamps = (id: string) => apiFetch<{ timestamps: VideoTimestamp[] }>(`/teacher/content/${id}/timestamps`).then((r) => r.timestamps ?? []);
+/** Replaces all of a lecture's timestamps; `time` is mm:ss or hh:mm:ss. */
+export const saveTimestamps = (id: string, rows: { time: string; label: string }[]) =>
+  apiFetch<{ timestamps: VideoTimestamp[] }>(`/teacher/content/${id}/timestamps`, { method: 'PUT', body: JSON.stringify({ timestamps: rows }) }).then((r) => r.timestamps ?? []);

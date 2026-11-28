@@ -495,7 +495,7 @@ func csvIDs(v string) []uuid.UUID {
 // Summary godoc
 //
 //	@Summary		Bookmark counts for the Bookmarks screen
-//	@Description	For one item type (default question): the total, the count per bookmark type (collection) and the count per subject. Subjects are in the order Biology, Chemistry, Physics, then any others.
+//	@Description	For one item type (default question): the total, the count per bookmark type (collection) and the count per subject. Subjects are in the Course Structure order.
 //	@Tags			Bookmarks
 //	@Security		BearerAuth
 //	@Produce		json
@@ -550,24 +550,7 @@ func (h *BookmarkHandler) Summary(c *gin.Context) {
 	if user.SelectedCourseID != nil {
 		q = q.Where("course_id = ?", *user.SelectedCourseID)
 	}
-	q.Find(&subs)
-	rank := func(name string) int {
-		switch strings.ToLower(name) {
-		case "biology":
-			return 0
-		case "chemistry":
-			return 1
-		case "physics":
-			return 2
-		}
-		return 3
-	}
-	slices.SortFunc(subs, func(a, b models.Subject) int {
-		if ra, rb := rank(a.Name), rank(b.Name); ra != rb {
-			return ra - rb
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
+	q.Order("order_index, name").Find(&subs)
 	subjects := make([]gin.H, 0, len(subs))
 	for _, sj := range subs {
 		subjects = append(subjects, gin.H{"subject_id": sj.ID, "name": sj.Name, "count": counts[sj.ID]})

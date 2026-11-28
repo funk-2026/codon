@@ -108,7 +108,7 @@ function Panel({ q, index, total, media, last, onNext }: { q: NonNullable<Bookma
       </View>
 
       <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: 120 + insets.bottom }} showsVerticalScrollIndicator={false}>
-        <View style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.lg }, shadow()]}>
+        <View style={{ paddingVertical: space.xs }}>
           <RichContent value={q.question_text} format={q.content_format} media={mergedMedia} variant="stem" />
           <QuestionTagRow tags={q.tags} questionId={q.id} />
         </View>

@@ -67,11 +67,12 @@ func NewPlanHandler(db *gorm.DB) *PlanHandler { return &PlanHandler{DB: db} }
 //	@Router			/api/v1/subscription-plans [get]
 func (h *PlanHandler) ListPlans(c *gin.Context) {
 	var plans []models.SubscriptionPlan
-	h.DB.WithContext(c.Request.Context()).
-		Where("is_active = ?", true).
-		Preload("Course").
-		Order("price_paise ASC").
-		Find(&plans)
+	q := h.DB.WithContext(c.Request.Context()).Where("is_active = ?", true)
+	if cid := c.Query("course_id"); cid != "" {
+		q = q.Where("course_id = ?", cid)
+	}
+	// The free trial first, then Plan A, B, C in the admin's order.
+	q.Preload("Course").Order("is_trial DESC, order_index ASC, price_paise ASC").Find(&plans)
 	c.JSON(http.StatusOK, listPlansResponse{Plans: plans})
 }
 
@@ -88,7 +89,7 @@ func (h *PlanHandler) AdminListPlans(c *gin.Context) {
 	var plans []models.SubscriptionPlan
 	h.DB.WithContext(c.Request.Context()).
 		Preload("Course").
-		Order("price_paise ASC").
+		Order("course_id, is_trial DESC, order_index ASC, price_paise ASC").
 		Find(&plans)
 	c.JSON(http.StatusOK, listPlansResponse{Plans: plans})
 }
@@ -140,6 +141,13 @@ func (h *PlanHandler) CreatePlan(c *gin.Context) {
 		Benefits:     pq.StringArray(req.Benefits),
 		IsActive:     isActive,
 		CreatedBy:    admin.ID,
+	}
+	if req.OrderIndex != nil {
+		plan.OrderIndex = *req.OrderIndex
+	}
+	if plan.PricePaise <= 0 || plan.DurationDays <= 0 {
+		respondErr(c, http.StatusBadRequest, "bad_request", "a paid plan needs a price and a validity in days")
+		return
 	}
 	if err := h.DB.WithContext(c.Request.Context()).Create(&plan).Error; err != nil {
 		respondErr(c, http.StatusInternalServerError, "internal", "failed to create plan")
@@ -197,6 +205,17 @@ func (h *PlanHandler) UpdatePlan(c *gin.Context) {
 	if req.IsActive != nil {
 		updates["is_active"] = *req.IsActive
 	}
+	if req.OrderIndex != nil {
+		updates["order_index"] = *req.OrderIndex
+	}
+	if plan.IsTrial {
+		// The free plan stays free; the admin sets its length and switches it on or off.
+		delete(updates, "price_paise")
+		if d, ok := updates["duration_days"].(int); ok && (d < 1 || d > 60) {
+			respondErr(c, http.StatusBadRequest, "bad_request", "the free plan lasts 1 to 60 days")
+			return
+		}
+	}
 
 	if err := h.DB.WithContext(c.Request.Context()).Model(&plan).Updates(updates).Error; err != nil {
 		httpx.Fail(c, err)
@@ -251,6 +270,7 @@ type createPlanRequest struct {
 	Currency     string   `json:"currency"      example:"INR"`
 	Benefits     []string `json:"benefits"      example:"Unlimited Q Bank,Full Test Series,Video Classes"`
 	IsActive     *bool    `json:"is_active"     example:"true"`
+	OrderIndex   *int     `json:"order_index"`
 }
 
 type updatePlanRequest struct {
@@ -258,6 +278,7 @@ type updatePlanRequest struct {
 	DurationDays *int     `json:"duration_days"`
 	PricePaise   *int64   `json:"price_paise"`
 	Currency     *string  `json:"currency"`
+	OrderIndex   *int     `json:"order_index"`
 	Benefits     []string `json:"benefits"`
 	IsActive     *bool    `json:"is_active"`
 }

@@ -53,10 +53,12 @@ type User struct {
 	SelectedCourseID    *uuid.UUID `gorm:"type:uuid" json:"selected_course_id,omitempty"`
 	SelectedCourse      *Course    `gorm:"foreignKey:SelectedCourseID" json:"selected_course,omitempty"`
 	CanManageAllContent bool       `gorm:"not null;default:false" json:"can_manage_all_content"`
-	KYCStatus           KYCStatus  `gorm:"type:text;not null;default:'not_required'" json:"kyc_status"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
-	LastLoginAt         *time.Time `json:"last_login_at,omitempty"`
+	// TeacherCourseID is the one course a teacher works in; nil means All Courses. Admins and students ignore it.
+	TeacherCourseID *uuid.UUID `gorm:"type:uuid" json:"teacher_course_id"`
+	KYCStatus       KYCStatus  `gorm:"type:text;not null;default:'not_required'" json:"kyc_status"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	LastLoginAt     *time.Time `json:"last_login_at,omitempty"`
 	// SuspendedAt is set by an admin; a suspended user cannot sign in and every session is ended.
 	// ExamDate is the student's target exam day (a date, no time), used for the countdown on Home.
 	ExamDate        *time.Time `gorm:"type:date" json:"exam_date,omitempty"`

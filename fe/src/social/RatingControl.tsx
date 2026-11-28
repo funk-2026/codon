@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Star, ThumbsDown, ThumbsUp } from 'phosphor-react-native';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { useToast } from '@/src/components';
+import { SecondaryButton, useToast } from '@/src/components';
 import { ApiError } from '@/src/api/client';
 import { deleteRating, putRating, type RatingItemType } from '@/src/api/ratings';
 import { track } from '@/src/analytics/track';
@@ -64,6 +64,65 @@ export function StarRating({
           </Pressable>
         ))}
       </View>
+    </View>
+  );
+}
+
+/**
+ * Stars, then a clearly labelled Submit Review button (CR additions G4): picking stars no longer saves on its own,
+ * so the student knows when the review has gone. Once sent the button says so; changing the stars allows an update.
+ */
+export function SubmitStarRating({ itemType, itemId, value, label = 'How was this?' }: {
+  itemType: Exclude<RatingItemType, 'question'>; itemId: string; value?: number | null; label?: string;
+}) {
+  const { color, type, space } = useTheme();
+  const { show } = useToast();
+  const [saved, setSaved] = useState<number | null>(value ?? null);
+  const [pick, setPick] = useState<number | null>(value ?? null);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!pick || busy) return;
+    setBusy(true);
+    try {
+      await putRating({ item_type: itemType, item_id: itemId, value: pick });
+      track('rating.submitted', { type: itemType, value: pick });
+      setSaved(pick);
+      show('Thanks, your review was submitted.', 'success');
+    } catch (e) {
+      show(e instanceof ApiError && e.code === 'not_eligible' ? 'Finish it first, then you can rate it.' : "Couldn't submit your review. Try again.", 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const sent = saved != null && saved === pick;
+  return (
+    <View style={{ alignItems: 'center', gap: space.sm }}>
+      <View accessibilityRole="adjustable" accessibilityLabel={`${label}. ${pick ? `${pick} of 5 stars` : 'Not rated'}`} style={{ alignItems: 'center', gap: space.xs }}>
+        <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>{label}</Text>
+        <View style={{ flexDirection: 'row', gap: space.xs }}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Pressable
+              key={n}
+              onPress={() => setPick(n)}
+              disabled={busy}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}
+              accessibilityState={{ selected: (pick ?? 0) >= n }}
+              style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Star size={32} weight={(pick ?? 0) >= n ? 'fill' : 'regular'} color={(pick ?? 0) >= n ? color('semantic/warning') : color('text/tertiary')} />
+            </Pressable>
+          ))}
+        </View>
+      </View>
+      <SecondaryButton
+        label={sent ? 'Review submitted' : saved != null ? 'Update review' : 'Submit Review'}
+        onPress={() => void submit()}
+        loading={busy}
+        disabled={!pick || sent}
+        style={{ alignSelf: 'stretch' }}
+      />
     </View>
   );
 }

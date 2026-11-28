@@ -36,7 +36,7 @@ export const DETAIL_TYPE: Record<ReviewType, string> = {
   Video: 'Videos',
   Document: 'Documents',
   'Brain Hack': 'Brain Hacks',
-  Deck: 'Decks',
+  Deck: 'Flashcards',
 };
 
 type Person = { name?: string | null; phone_number?: string | null } | undefined;

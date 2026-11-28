@@ -10,6 +10,10 @@ export type HomeUpdate = {
   cta_route?: string;
   media_id?: string;
   order_index: number;
+  /** Tapping the banner opens this YouTube video or live stream. */
+  youtube_url?: string;
+  /** Shown as "Live on 2 Dec, 7:00 PM". */
+  live_at?: string | null;
 };
 /** GET /home/updates — empty means HIDE the carousel (no placeholder content). */
 export const getHomeUpdates = () => apiFetch<{ updates: HomeUpdate[]; media: MediaMap }>('/home/updates');
@@ -30,7 +34,16 @@ export type BrainHack = {
   /** 'article' (a text body) or 'video' (played from video_url). */
   kind?: 'article' | 'video';
   video_url?: string;
+  /** An uploaded video ("bunny:…"); its stream is playback_url. */
+  video_file_key?: string;
+  playback_url?: string;
   duration_seconds?: number;
+  /** Article template (CR-004 section 23). */
+  intro?: string;
+  takeaway?: string;
+  author_line?: string;
+  course_id?: string;
+  order_index?: number;
   rating_avg: number;
   rating_count: number;
   my_rating?: number;
@@ -41,7 +54,7 @@ export const getBrainHackCategories = () => apiFetch<{ categories: string[] | { 
 export const getBrainHack = (id: string) => apiFetch<{ brain_hack: BrainHack; media: MediaMap }>(`/brain-hacks/${id}`);
 
 // Teacher authoring
-export type BrainHackInput = { title: string; category: string; body?: string; kind?: 'article' | 'video'; video_url?: string; duration_seconds?: number; content_format?: 'rich_v1'; cover_media_id?: string; read_minutes?: number };
+export type BrainHackInput = { title: string; category: string; body?: string; kind?: 'article' | 'video'; video_url?: string; video_file_key?: string; duration_seconds?: number; content_format?: 'rich_v1'; cover_media_id?: string; read_minutes?: number; intro?: string; takeaway?: string; author_line?: string; course_id?: string };
 // Teacher Brain Hacks. The server wraps one hack as `{ brain_hack, media }` — unwrap it here
 // (reading `.id` off the envelope was undefined, which broke "Submit for review" on new hacks).
 export type TeacherBrainHack = BrainHack & { status: 'draft' | 'pending_review' | 'approved' | 'published' | 'rejected'; rejection_reason?: string; created_at?: string };
@@ -56,6 +69,9 @@ export const listTeacherBrainHacks = () =>
 export const getTeacherBrainHack = (id: string) =>
   apiFetch<HackEnvelope>(`/teacher/brain-hacks/${id}`).then((r) => ({ ...r, media: r.media ?? {} }));
 export const publishBrainHack = (id: string) => apiFetch<{ message: string }>(`/teacher/brain-hacks/${id}/publish`, { method: 'POST' });
+export const moveBrainHack = (id: string, direction: 'up' | 'down') => apiFetch(`/teacher/brain-hacks/${id}/move`, { method: 'POST', body: JSON.stringify({ direction }) });
+export const listTeacherBrainHackVideos = (courseId?: string) =>
+  apiFetch<{ brain_hacks: TeacherBrainHack[] }>(`/teacher/brain-hacks${qs({ course_id: courseId, limit: 200 })}`).then((r) => arr(r.brain_hacks).filter((h) => h.kind === 'video').sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)));
 export const deleteBrainHack = (id: string) => apiFetch<{ message: string }>(`/teacher/brain-hacks/${id}`, { method: 'DELETE' });
 
 // ── Flashcards ──────────────────────────────────────────────────────────────
@@ -69,6 +85,9 @@ export type Deck = {
   subject_name?: string;
   chapter_name?: string;
   chapter_order?: number;
+  subject_order?: number;
+  topic_name?: string;
+  topic_order?: number;
   requires_subscription: boolean;
   card_count: number;
   rating_avg: number;

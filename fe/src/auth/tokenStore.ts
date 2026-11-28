@@ -13,6 +13,8 @@ export type StoredUser = {
   role: 'student' | 'teacher' | 'admin';
   name: string | null;
   selected_course_id?: string | null;
+  /** Teachers: the one course they were given; null/absent means All Courses. */
+  teacher_course_id?: string | null;
   kyc_status: string;
 };
 

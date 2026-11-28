@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { CaretLeft, Check, FlagBanner, FlagPennant, Funnel, NotePencil, ShareNetwork, Timer, Users, WarningCircle, BookmarkSimple } from 'phosphor-react-native';
+import { CaretLeft, Check, FlagBanner, FlagPennant, Funnel, NotePencil, ShareNetwork, Timer, Users, WarningCircle, BookmarkSimple, X } from 'phosphor-react-native';
 import { BottomSheet, EmptyState, PrimaryButton, SecondaryButton, SkeletonBlock, TextButton, useToast, Screen, ScreenHeader } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { RichContent, OptionCard, type MediaMap, type OptionState } from '@/src/rich';
@@ -15,7 +15,7 @@ import { deleteCustomTest } from '@/src/api/customTests';
 import { ROUTES } from '@/src/navigation/routes';
 import { NoteSheet } from '@/src/social/NoteSheet';
 import { ExplanationThumbs } from '@/src/social/RatingControl';
-import { getAttemptReview, type ReviewFilter, type ReviewItem } from '@/src/api/attempts';
+import { getAttemptReview, type Confidence, type ReviewFilter, type ReviewItem, type ReviewScope } from '@/src/api/attempts';
 import { formatClock } from '@/src/attempt/logic';
 import { useQuestionCountdown } from '@/src/attempt/useQuestionCountdown';
 import { kvGet, kvSet } from '@/src/storage/kv';
@@ -40,6 +40,9 @@ const FILTERS: { id: ReviewFilter; label: string }[] = [
   { id: 'unattempted', label: 'Skipped' },
 ];
 
+const CONF_LABEL: Record<Confidence, string> = { sure: 'Sure', unsure: 'Unsure', guess: 'Guess' };
+const CONF_OPTIONS: { key: Confidence; label: string }[] = [{ key: 'sure', label: 'Sure' }, { key: 'unsure', label: 'Unsure' }, { key: 'guess', label: 'Guess' }];
+
 const EMPTY_TEXT: Record<ReviewFilter, string> = {
   all: 'No questions to show.',
   wrong: 'Nothing here — you got every attempted question right.',
@@ -55,7 +58,8 @@ export default function TestReviewRoute() {
   const goBack = useSafeBack();
   const { show } = useToast();
   const insets = useSafeAreaInsets();
-  const { id, position } = useLocalSearchParams<{ id?: string; position?: string }>();
+  const params = useLocalSearchParams<{ id?: string; position?: string; subject_id?: string; chapter_id?: string; difficulty?: string; confidence?: string; scope_title?: string }>();
+  const { id, position } = params;
   // Tests review in ranges of twenty; QBank, Custom Module and the rest in ranges of ten.
   const moduleType = useAttemptResult(id, false).data?.attempt?.test?.module_type;
   const RANGE = moduleType === 'test_series' ? 20 : 10;
@@ -65,9 +69,18 @@ export default function TestReviewRoute() {
 
   useScreenProtection();
   const [filter, setFilter] = useState<ReviewFilter>('all');
-  const [subject, setSubject] = useState<string | undefined>();
+  const [subject, setSubject] = useState<string | undefined>(params.subject_id || undefined);
   const [draftSubject, setDraftSubject] = useState<string | undefined>();
   const [subjects, setSubjects] = useState<{ id: string; name: string }[]>([]);
+  // Sure / Unsure / Guess filter (CR additions G1), and the row tapped on the result page (By chapter / difficulty).
+  const [conf, setConf] = useState<Confidence[]>(() => (params.confidence ? (params.confidence.split(',') as Confidence[]) : []));
+  const [draftConf, setDraftConf] = useState<Confidence[]>([]);
+  const [confCounts, setConfCounts] = useState<Partial<Record<Confidence, number>>>({});
+  const [scope, setScope] = useState<{ chapter_id?: string; difficulty?: string; title?: string } | null>(
+    params.chapter_id || params.difficulty || params.scope_title ? { chapter_id: params.chapter_id || undefined, difficulty: params.difficulty || undefined, title: params.scope_title || undefined } : null,
+  );
+  const filtered = filter !== 'all' || !!subject || conf.length > 0;
+  const scopeOf = (sub?: string): ReviewScope => ({ subject_id: sub, chapter_id: scope?.chapter_id, difficulty: scope?.difficulty, confidence: conf });
   const [listOpen, setListOpen] = useState(false);
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [media, setMedia] = useState<MediaMap>({});
@@ -90,7 +103,7 @@ export default function TestReviewRoute() {
   const reqSeq = useRef(0);
 
   const load = useCallback(
-    async (f: ReviewFilter, sub?: string) => {
+    async (f: ReviewFilter, sc: ReviewScope) => {
       if (!id) return;
       const seq = ++reqSeq.current;
       setLoading(true);
@@ -99,14 +112,13 @@ export default function TestReviewRoute() {
         const target = startAt.current;
         // load far enough to include the requested question (server caps a page at 200)
         const limit = target && f === 'all' ? Math.min(200, Math.max(PAGE, target)) : PAGE;
-        const res = await getAttemptReview(id, { filter: f, limit, subject_id: sub });
+        const res = await getAttemptReview(id, { filter: f, limit, ...sc });
         if (seq !== reqSeq.current) return; // a newer filter tap won
         setItems(res.review);
-        if (f === 'all' && !sub) {
-          const m = new Map<string, string>();
-          for (const r of res.review) if (r.question_meta.subject_id && r.question_meta.subject) m.set(r.question_meta.subject_id, r.question_meta.subject);
-          const order = ['Biology', 'Chemistry', 'Physics'];
-          setSubjects([...m.entries()].map(([sid, name]) => ({ id: sid, name })).sort((a, b) => (order.indexOf(a.name) < 0 ? 9 : order.indexOf(a.name)) - (order.indexOf(b.name) < 0 ? 9 : order.indexOf(b.name))));
+        // The whole attempt's subjects (course order) and Sure / Unsure / Guess counts, whatever is loaded.
+        if (res.facets) {
+          setSubjects(res.facets.subjects ?? []);
+          setConfCounts(res.facets.confidence ?? {});
         }
         setMedia(res.media ?? {});
         setCursor(res.next_cursor);
@@ -125,16 +137,17 @@ export default function TestReviewRoute() {
     [id],
   );
 
+  const scopeKey = JSON.stringify(scopeOf(subject));
   useEffect(() => {
-    void load(filter, subject);
-  }, [filter, subject, load]);
+    void load(filter, JSON.parse(scopeKey) as ReviewScope);
+  }, [filter, scopeKey, load]);
 
   const loadMore = useCallback(async () => {
     if (!id || !cursor || loadingMore) return;
     const seq = reqSeq.current;
     setLoadingMore(true);
     try {
-      const res = await getAttemptReview(id, { filter, limit: PAGE, cursor, subject_id: subject });
+      const res = await getAttemptReview(id, { filter, limit: PAGE, cursor, ...scopeOf(subject) });
       if (seq !== reqSeq.current) return; // filter changed mid-request — this page belongs to the old list
       setItems((prev) => [...prev, ...res.review]);
       setMedia((m) => ({ ...m, ...(res.media ?? {}) }));
@@ -144,7 +157,8 @@ export default function TestReviewRoute() {
     } finally {
       setLoadingMore(false);
     }
-  }, [id, cursor, filter, subject, loadingMore]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, cursor, filter, scopeKey, loadingMore]);
 
   // prefetch the next page when the reader gets within 5 questions of the end
   useEffect(() => {
@@ -190,12 +204,12 @@ export default function TestReviewRoute() {
             <Text style={[type['type/caption'], { color: color('text/secondary') }]}>{showAnswers ? 'Hide answers' : 'Show answers'}</Text>
             <Switch value={showAnswers} onValueChange={setShowAnswers} accessibilityLabel="Show answers" trackColor={{ false: color('border/strong'), true: color('accent/default') }} thumbColor={color('bg/surface')} />
             <Pressable
-              onPress={() => { setDraftFilter(filter); setDraftSubject(subject); setFilterOpen(true); }}
+              onPress={() => { setDraftFilter(filter); setDraftSubject(subject); setDraftConf(conf); setFilterOpen(true); }}
               accessibilityRole="button"
-              accessibilityLabel={filter === 'all' && !subject ? 'Filter' : 'Filter, applied'}
+              accessibilityLabel={filtered ? 'Filter, applied' : 'Filter'}
               style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Funnel size={24} weight={filter === 'all' && !subject ? 'regular' : 'fill'} color={filter === 'all' && !subject ? color('text/primary') : color('accent/default')} />
+              <Funnel size={24} weight={filtered ? 'fill' : 'regular'} color={filtered ? color('accent/default') : color('text/primary')} />
             </Pressable>
           </View>
         }
@@ -224,7 +238,70 @@ export default function TestReviewRoute() {
           <Text style={[type['type/caption'], { color: reviewLeft != null && reviewLeft <= 30 ? color('semantic/warning') : color('text/primary') }]}>{reviewLeft != null ? formatClock(reviewLeft) : '2-min off'}</Text>
         </Pressable>
       </View>
+      {scope ? (
+        <View style={{ paddingHorizontal: space.md, marginTop: space.xs, flexDirection: 'row' }}>
+          <Pressable onPress={() => setScope(null)} accessibilityRole="button" accessibilityLabel={`Showing ${scope.title ?? 'a group'}. Show all questions`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: color('accent/tint') }}>
+            <Text style={[type['type/caption'], { color: color('accent/default'), fontWeight: '600' }]}>Showing: {scope.title ?? 'one group'}</Text>
+            <X size={14} color={color('accent/default')} weight="bold" />
+          </Pressable>
+        </View>
+      ) : null}
     </View>
+  );
+
+  const radio = (on: boolean) => (
+    <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? color('accent/default') : color('border/strong'), alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color('accent/default') }} /> : null}
+    </View>
+  );
+  const filterSheet = (
+    <BottomSheet visible={filterOpen} onClose={() => setFilterOpen(false)} title="Filter" maxHeightPct={0.9}>
+      <View style={{ gap: space.xs }}>
+        <Text style={[type['type/overline'], { color: color('text/tertiary') }]}>ANSWERS</Text>
+        {FILTERS.map((f) => (
+          <Pressable key={f.id} onPress={() => setDraftFilter(f.id)} accessibilityRole="radio" accessibilityState={{ selected: draftFilter === f.id }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            {radio(draftFilter === f.id)}
+            <Text style={[type['type/body-l'], { color: color('text/primary') }]}>{f.label}</Text>
+          </Pressable>
+        ))}
+        {subjects.length > 1 ? (
+          <>
+            <Text style={[type['type/overline'], { color: color('text/tertiary'), marginTop: space.sm }]}>SUBJECT</Text>
+            {[{ id: undefined as string | undefined, name: 'All' }, ...subjects].map((sj) => (
+              <Pressable key={sj.id ?? 'all'} onPress={() => setDraftSubject(sj.id)} accessibilityRole="radio" accessibilityState={{ selected: draftSubject === sj.id }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                {radio(draftSubject === sj.id)}
+                <Text style={[type['type/body-l'], { color: color('text/primary') }]}>{sj.name}</Text>
+              </Pressable>
+            ))}
+          </>
+        ) : null}
+        <Text style={[type['type/overline'], { color: color('text/tertiary'), marginTop: space.sm }]}>SURE / UNSURE / GUESS</Text>
+        <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
+          {CONF_OPTIONS.map((o) => {
+            const on = draftConf.includes(o.key);
+            const n = confCounts[o.key] ?? 0;
+            return (
+              <Pressable
+                key={o.key}
+                onPress={() => setDraftConf(on ? draftConf.filter((x) => x !== o.key) : [...draftConf, o.key])}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1.5, borderColor: on ? color('accent/default') : color('border/strong'), backgroundColor: on ? color('accent/tint') : 'transparent' }}
+              >
+                <Text style={[type['type/body-m-medium'], { color: on ? color('accent/default') : color('text/primary') }]}>{o.label}</Text>
+                <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>{n}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>What you picked while solving. Pick none to see all.</Text>
+        <View style={{ marginTop: space.sm, flexDirection: 'row', gap: space.sm }}>
+          <View style={{ flex: 1 }}><SecondaryButton label="Reset" onPress={() => { setDraftFilter('all'); setDraftSubject(undefined); setDraftConf([]); }} /></View>
+          <View style={{ flex: 2 }}><PrimaryButton label="Apply" onPress={() => { setFilter(draftFilter); setSubject(draftSubject); setConf(draftConf); setFilterOpen(false); }} /></View>
+        </View>
+      </View>
+    </BottomSheet>
   );
 
   return (
@@ -247,7 +324,7 @@ export default function TestReviewRoute() {
 
       {loading ? (
         <View style={{ flex: 1, paddingHorizontal: space.md, paddingTop: space.lg }}>
-          <View style={{ backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.lg, gap: space.sm }}>
+          <View style={{ paddingVertical: space.xs, gap: space.sm }}>
             <SkeletonBlock width={120} height={16} radius={radius.sm} />
             <SkeletonBlock height={48} radius={radius.md} />
             <SkeletonBlock height={52} radius={radius.md} />
@@ -266,13 +343,14 @@ export default function TestReviewRoute() {
           icon={<WarningCircle size={32} color={color('semantic/danger')} weight="fill" />}
           title="Couldn’t load review"
           description="Couldn’t load your test review. Check your connection and try again."
-          action={<TextButton label="Retry" onPress={() => load(filter)} />}
+          action={<TextButton label="Retry" onPress={() => load(filter, scopeOf(subject))} />}
           style={{ flex: 1, justifyContent: 'center' }}
         />
       ) : items.length === 0 ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md, gap: space.xs }}>
           <Check size={28} color={color('semantic/success')} weight="duotone" />
-          <Text style={[type['type/body-m'], { color: color('text/secondary'), textAlign: 'center' }]}>{EMPTY_TEXT[filter]}</Text>
+          <Text style={[type['type/body-m'], { color: color('text/secondary'), textAlign: 'center' }]}>{filtered || scope ? 'No questions match these filters.' : EMPTY_TEXT[filter]}</Text>
+          {filtered || scope ? <TextButton label="Show all questions" onPress={() => { setFilter('all'); setSubject(undefined); setConf([]); setScope(null); }} /> : null}
         </View>
       ) : q ? (
         <>
@@ -319,43 +397,6 @@ export default function TestReviewRoute() {
             <PrimaryButton label={atEnd ? 'Done' : 'Next'} onPress={() => (atEnd ? goBack() : go(Math.min(current + 1, items.length - 1)))} loading={loadingMore && current >= items.length - 1} />
           </View>
 
-          <BottomSheet visible={filterOpen} onClose={() => setFilterOpen(false)} title="Filter">
-            <View style={{ gap: space.xs }}>
-              <Text style={[type['type/overline'], { color: color('text/tertiary') }]}>ANSWERS</Text>
-              {FILTERS.map((f) => {
-                const on = draftFilter === f.id;
-                return (
-                  <Pressable key={f.id} onPress={() => setDraftFilter(f.id)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-                    <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? color('accent/default') : color('border/strong'), alignItems: 'center', justifyContent: 'center' }}>
-                      {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color('accent/default') }} /> : null}
-                    </View>
-                    <Text style={[type['type/body-l'], { color: color('text/primary') }]}>{f.label}</Text>
-                  </Pressable>
-                );
-              })}
-              {subjects.length > 1 ? (
-                <>
-                  <Text style={[type['type/overline'], { color: color('text/tertiary'), marginTop: space.sm }]}>SUBJECTS</Text>
-                  {[{ id: undefined as string | undefined, name: 'All' }, ...subjects].map((sj) => {
-                    const on = draftSubject === sj.id;
-                    return (
-                      <Pressable key={sj.id ?? 'all'} onPress={() => setDraftSubject(sj.id)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-                        <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? color('accent/default') : color('border/strong'), alignItems: 'center', justifyContent: 'center' }}>
-                          {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color('accent/default') }} /> : null}
-                        </View>
-                        <Text style={[type['type/body-l'], { color: color('text/primary') }]}>{sj.name}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </>
-              ) : null}
-              <View style={{ marginTop: space.sm, flexDirection: 'row', gap: space.sm }}>
-                <View style={{ flex: 1 }}><SecondaryButton label="Reset" onPress={() => { setDraftFilter('all'); setDraftSubject(undefined); }} /></View>
-                <View style={{ flex: 2 }}><PrimaryButton label="Apply" onPress={() => { setFilter(draftFilter); setSubject(draftSubject); setFilterOpen(false); }} /></View>
-              </View>
-            </View>
-          </BottomSheet>
-
           <BottomSheet visible={listOpen} onClose={() => setListOpen(false)} title={`Questions ${Math.floor(current / RANGE) * RANGE + 1}-${Math.min(items.length, (Math.floor(current / RANGE) + 1) * RANGE)}`} maxHeightPct={0.85}>
             <ScrollView style={{ maxHeight: 480 }}>
               {items.slice(Math.floor(current / RANGE) * RANGE, (Math.floor(current / RANGE) + 1) * RANGE).map((it, k) => {
@@ -366,7 +407,7 @@ export default function TestReviewRoute() {
                     <Text style={[type['type/body-m-medium'], { color: tone, width: 28 }]}>{idx + 1}.</Text>
                     <View style={{ flex: 1 }}>
                       <Text numberOfLines={2} style={[type['type/body-m'], { color: color('text/primary') }]}>{plainText(it.question_text, it.content_format as string)}</Text>
-                      <Text style={[type['type/caption'], { color: tone }]}>{it.question_meta.subject ? `${it.question_meta.subject} · ` : ''}{it.selected_option == null ? 'Skipped' : it.is_correct ? 'Correct' : 'Wrong'}</Text>
+                      <Text style={[type['type/caption'], { color: tone }]}>{it.question_meta.subject ? `${it.question_meta.subject} · ` : ''}{it.selected_option == null ? 'Skipped' : it.is_correct ? 'Correct' : 'Wrong'}{it.confidence ? ` · ${CONF_LABEL[it.confidence]}` : ''}</Text>
                     </View>
                     {it.bookmarked ? <BookmarkSimple size={18} color={color('accent/default')} weight="fill" /> : null}
                   </Pressable>
@@ -395,6 +436,7 @@ export default function TestReviewRoute() {
           />
         </>
       ) : null}
+      {filterSheet}
     </Screen>
   );
 }
@@ -428,7 +470,7 @@ function ReviewCard({
   const meta = [q.question_meta.subject, q.question_meta.chapter, q.question_meta.difficulty].filter(Boolean) as string[];
 
   return (
-    <Pressable onPress={onTap} accessible={false} style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.lg }, shadow()]}>
+    <Pressable onPress={onTap} accessible={false} style={{ paddingVertical: space.sm, borderBottomWidth: 0.5, borderBottomColor: color('border/subtle') }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: space.sm }}>
         <Text style={[type['type/overline'], { color: color('text/tertiary'), flex: 1 }]}>QUESTION {q.position}</Text>
         {q.marked_for_review ? (
@@ -468,7 +510,13 @@ function ReviewCard({
         {q.time_spent_seconds != null ? (
           <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>You spent {formatClock(q.time_spent_seconds)}</Text>
         ) : null}
-        {q.confidence ? <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>Confidence: {q.confidence}</Text> : null}
+        {q.confidence ? (
+          <View style={{ flexDirection: 'row' }}>
+            <View style={{ paddingHorizontal: space.sm, minHeight: 28, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: color('accent/tint') }}>
+              <Text style={[type['type/caption'], { color: color('accent/default'), fontWeight: '600' }]}>You picked: {CONF_LABEL[q.confidence]}</Text>
+            </View>
+          </View>
+        ) : null}
         {showAnswers && q.cohort_correct_pct != null ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Users size={14} color={color('text/tertiary')} />
@@ -478,7 +526,7 @@ function ReviewCard({
       </View>
 
       {showAnswers && q.explanation ? (
-        <View style={{ backgroundColor: color('bg/sunken'), borderRadius: radius.md, padding: space.md, marginTop: space.md }}>
+        <View style={{ marginTop: space.md, paddingTop: space.sm, borderTopWidth: 0.5, borderTopColor: color('border/subtle') }}>
           <Text style={[type['type/overline'], { color: color('text/tertiary'), marginBottom: 6 }]}>EXPLANATION</Text>
           <RichContent value={q.explanation} format={q.content_format} media={media} variant="explanation" />
         </View>

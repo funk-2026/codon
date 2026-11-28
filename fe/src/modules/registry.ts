@@ -31,7 +31,7 @@ export type ModuleDefinition = {
 
 const DEFINITIONS: Record<ModuleKey, ModuleDefinition> = {
   qbank: {
-    key: 'qbank', label: 'Q Bank', shortLabel: 'Q Bank',
+    key: 'qbank', label: 'QBank', shortLabel: 'QBank',
     descriptor: 'Topic-wise questions to build your foundation, chapter by chapter.',
     canRetake: false, teacherCreatable: true,
     hubRoute: { pathname: ROUTES.student.practice, params: { kind: 'qbank' } },

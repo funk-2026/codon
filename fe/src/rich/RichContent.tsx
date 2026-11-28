@@ -50,13 +50,13 @@ export function RichContent({
   const onImage = disableLightbox ? undefined : (m: MediaView) => setZoom(m);
   const gap = variant === 'caption' ? space['2xs'] : space.xs;
 
-  const renderInlineText = (nodes: InlineNode[], key: string) => (
-    <Text key={key} style={base} selectable={selectable}>
+  const renderInlineText = (nodes: InlineNode[], key: string, extra?: TextStyle) => (
+    <Text key={key} style={[base, extra]} selectable={selectable}>
       {nodes.map((n, i) => {
         switch (n.type) {
           case 'text':
             return (
-              <Text key={i} style={[n.bold ? { fontFamily: type['type/h3'].fontFamily } : null, n.italic ? { fontStyle: 'italic' } : null]}>
+              <Text key={i} style={[n.bold ? { fontFamily: type['type/h3'].fontFamily } : null, n.italic ? { fontStyle: 'italic' } : null, n.underline ? { textDecorationLine: 'underline' } : null]}>
                 {n.text}
               </Text>
             );
@@ -106,6 +106,13 @@ export function RichContent({
     switch (b.type) {
       case 'paragraph':
         return renderParagraph(b.children, `p${i}`);
+      case 'heading': {
+        // A heading is a little larger than the body text and bold: # for a heading, ## for a subheading.
+        const size = (base.fontSize ?? 14) + (b.level === 1 ? 4 : 2);
+        return renderInlineText(b.children.filter((n) => n.type !== 'image'), `h${i}`, {
+          fontFamily: type['type/h3'].fontFamily, fontSize: size, lineHeight: Math.round(size * 1.3),
+        });
+      }
       case 'list':
         return (
           <View key={`l${i}`} style={{ gap: space['2xs'] }}>

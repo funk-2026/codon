@@ -20,8 +20,16 @@ func TestSchemaImportStatusAndAnalytics(t *testing.T) {
 	if code, body := e.do("POST", "/admin/schema/import", a, map[string]interface{}{"course_id": e.w.Course.ID, "rows": []map[string]interface{}{{"subject": "Nope", "chapter": "x", "topic": "y", "year": "20x", "questions": 1}}}); code != 422 {
 		t.Fatalf("bad rows are refused: %d %v", code, body)
 	}
+	// Structure must exist first (CR-004 section 15): unknown chapters and topics are refused.
+	if code, body := e.do("POST", "/admin/schema/import", a, map[string]interface{}{"course_id": e.w.Course.ID, "rows": rows}); code != 422 {
+		t.Fatalf("unknown structure is refused: %d %v", code, body)
+	}
+	e.mustDo(200, "POST", "/admin/structure/import", a, map[string]interface{}{"rows": []map[string]interface{}{
+		{"course": e.w.Course.Name, "subject": e.w.Subject.Name, "chapter": "Optics", "topic": "Lenses"},
+		{"course": e.w.Course.Name, "subject": e.w.Subject.Name, "chapter": "Optics", "topic": "Mirrors"},
+	}})
 	out := e.mustDo(200, "POST", "/admin/schema/import", a, map[string]interface{}{"course_id": e.w.Course.ID, "rows": rows})
-	if num(out, "topics") != 2 || num(out, "new_topics") != 2 {
+	if num(out, "topics") != 2 || num(out, "rows") != 3 {
 		t.Fatalf("import: %v", out)
 	}
 	// uploading again replaces the year rows instead of doubling them

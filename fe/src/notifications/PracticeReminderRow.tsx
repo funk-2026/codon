@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Drop, Timer, Wind, type Icon } from 'phosphor-react-native';
 import { useToast } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
+import { AppSwitch, SettingsRow } from '@/src/settings/SettingsList';
 import { REMINDERS, getReminder, hourLabel, setReminder, toggleHour, type ReminderKind, type ReminderState } from './reminders';
 
-/** A settings row for one daily reminder: on or off, and one or more times of day. */
+const ICON: Record<ReminderKind, { icon: Icon; tint: 'accent' | 'success' | 'warning' }> = {
+  practice: { icon: Timer, tint: 'warning' },
+  water: { icon: Drop, tint: 'accent' },
+  breathing: { icon: Wind, tint: 'success' },
+};
+
+/** A settings row for one daily reminder: on or off, and one or more times of day. Sits inside a SettingsGroup. */
 export function ReminderRow({ kind }: { kind: ReminderKind }) {
   const { color, type, space, radius } = useTheme();
   const { show } = useToast();
@@ -35,14 +43,13 @@ export function ReminderRow({ kind }: { kind: ReminderKind }) {
 
   if (!state) return null;
   return (
-    <View style={{ backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.md, gap: space.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <View style={{ flex: 1 }}>
-          <Text style={[type['type/body-m'], { color: color('text/primary') }]}>{cfg.label}</Text>
-          <Text style={[type['type/caption'], { color: color('text/secondary') }]}>{state.enabled ? `Every day at ${state.hours.map(hourLabel).join(', ')}` : cfg.off}</Text>
-        </View>
-        <Switch value={state.enabled} disabled={busy} onValueChange={(v) => apply({ ...state, enabled: v })} accessibilityLabel={cfg.label} trackColor={{ false: color('border/strong'), true: color('accent/default') }} thumbColor={color('bg/surface')} />
-      </View>
+    <SettingsRow
+      icon={ICON[kind].icon}
+      tint={ICON[kind].tint}
+      label={cfg.label}
+      caption={state.enabled ? `Every day at ${state.hours.map(hourLabel).join(', ')}` : cfg.off}
+      trailing={<AppSwitch value={state.enabled} disabled={busy} onValueChange={(v) => void apply({ ...state, enabled: v })} accessibilityLabel={cfg.label} />}
+    >
       {state.enabled ? (
         <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
           {cfg.hours.map((h) => {
@@ -50,19 +57,19 @@ export function ReminderRow({ kind }: { kind: ReminderKind }) {
             return (
               <Pressable
                 key={h}
-                onPress={() => apply(toggleHour(state, h))}
+                onPress={() => void apply(toggleHour(state, h))}
                 disabled={busy}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={`${on ? 'Stop reminding' : 'Remind me'} at ${hourLabel(h)}`}
-                style={{ minHeight: 36, paddingHorizontal: space.sm, borderRadius: radius.pill, justifyContent: 'center', borderWidth: 1, borderColor: on ? color('accent/default') : color('border/subtle'), backgroundColor: on ? color('accent/tint') : color('bg/sunken') }}
+                style={{ minHeight: 34, paddingHorizontal: space.sm + 2, borderRadius: radius.pill, justifyContent: 'center', borderWidth: 1, borderColor: on ? color('accent/default') : color('border/subtle'), backgroundColor: on ? color('accent/default') : 'transparent' }}
               >
-                <Text style={[type['type/caption'], { color: on ? color('accent/default') : color('text/secondary') }]}>{hourLabel(h)}</Text>
+                <Text style={[type['type/caption'], { color: on ? color('accent/on-accent') : color('text/secondary'), fontWeight: '600' }]}>{hourLabel(h)}</Text>
               </Pressable>
             );
           })}
         </View>
       ) : null}
-    </View>
+    </SettingsRow>
   );
 }

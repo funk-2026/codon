@@ -10,6 +10,7 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { createTest } from '@/src/api/teacher';
 import { createSeries, listSeries, type ExamKind, type ExamStyle } from '@/src/api/exams';
 import { listCourses } from '@/src/api/courses';
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
 import { defaultCourse } from '@/src/api/courseSelection';
 import { ApiError } from '@/src/api/client';
 import { ChapterPickerSheet, type PickedPlace } from '@/src/teacher/ChapterPickerSheet';
@@ -48,8 +49,9 @@ export default function CreateExamRoute() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const courses = useQuery({ queryKey: ['teacher', 'courses'], queryFn: () => listCourses().then((r) => r.courses), staleTime: 5 * 60_000 });
-  const effectiveCourse = courseId ?? (courses.data ? defaultCourse(courses.data)?.id ?? null : null);
+  const wc = useWorkingCourse();
+  const courses = useQuery({ queryKey: ['teacher', 'courses'], queryFn: () => listCourses().then((r) => r.courses), staleTime: 5 * 60_000, select: (list) => (wc.locked ? list.filter((c) => wc.courses.some((w) => w.id === c.id)) : list) });
+  const effectiveCourse = courseId ?? (courses.data ? defaultCourse(courses.data, wc.courseId)?.id ?? null : null);
   const series = useQuery({ queryKey: ['teacher', 'series', effectiveCourse], queryFn: () => listSeries(effectiveCourse ?? undefined).then((r) => r.series), enabled: !!effectiveCourse });
 
   // A style sets sensible defaults; the teacher can change every one.

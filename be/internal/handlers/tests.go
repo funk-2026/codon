@@ -274,6 +274,9 @@ func (h *TestHandler) CreateTest(c *gin.Context) {
 		respondErr(c, http.StatusBadRequest, "bad_request", "invalid course_id")
 		return
 	}
+	if !requireCourse(c, courseID) {
+		return
+	}
 	// 'custom' tests are only ever produced by the generator, never authored.
 	if !validate.OneOf(req.ModuleType, []string{"qbank", "test_series", "practice"}) {
 		respondErr(c, http.StatusBadRequest, "invalid_module_type", "module_type must be one of: qbank, test_series, practice")
@@ -787,7 +790,12 @@ func (h *TestHandler) CSVTemplate(c *gin.Context) {
 		names[i], example[i] = col.Name, col.Example
 	}
 	c.JSON(http.StatusOK, gin.H{"version": version, "columns": cols, "header": strings.Join(names, ","), "example_row": example,
-		"notes": []string{"Rich text (bold, sub/superscript, math) is supported in template v2.", "Image columns take a file name from your ZIP's images/ folder or your media library."}})
+		"notes": []string{
+			"Compulsory on every row: question_text, option_a to option_d, correct_option, explanation, subject, chapter, difficulty, source_type, custom_eligible and question_id. A row missing one is reported as \"Row 7: question_id is missing\" and skipped; the other rows still import.",
+			"question_id is your own code (e.g. NEETSS1390). Uploading the same code again updates that question instead of adding a copy.",
+			"difficulty, source_type and custom_eligible accept any capitals (Medium, MEDIUM, medium).",
+			"Formatting: **bold**, __underline__, *italic*, and a line starting with # (heading) or ## (subheading) shows a little larger.",
+			"Image columns take a file name from your ZIP's images/ folder or your media library."}})
 }
 
 // GetCSVImport godoc
@@ -997,6 +1005,9 @@ func (h *TestHandler) ListTeacherTests(c *gin.Context) {
 	query := h.DB.WithContext(c.Request.Context()).Where("origin = ?", models.OriginAuthored)
 	if !canManageAllTests(teacher) {
 		query = query.Where("created_by = ?", teacher.ID)
+	}
+	if course := scopedCourseParam(c, c.Query("course_id")); course != "" {
+		query = query.Where("course_id = ?", course)
 	}
 	tests, next, err := paged(c, query.Preload("Course"), "tests", testKey)
 	if err != nil {

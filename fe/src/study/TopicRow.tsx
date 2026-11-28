@@ -6,6 +6,7 @@ import { ROUTES } from '@/src/navigation/routes';
 import type { SchemaStatus, SchemaTopic } from '@/src/api/study';
 import { StatusDropdown } from './StatusDropdown';
 import { STATUS_LABEL, STATUS_TONE, topicCount } from './logic';
+import { Expected } from './Expected';
 
 /** Status dropdown, topic name, the count in brackets, an arrow. Used in the chapter accordion and in the filtered list. */
 export function TopicRow({ topic, years = [], path, onStatus }: { topic: SchemaTopic; years?: string[]; path?: string; onStatus: (id: string, s: SchemaStatus) => void }) {
@@ -17,7 +18,7 @@ export function TopicRow({ topic, years = [], path, onStatus }: { topic: SchemaT
       <StatusDropdown status={topic.status} onChange={(s) => onStatus(topic.id, s)} />
       <Pressable onPress={() => router.push({ pathname: ROUTES.student.schemaTopic, params: { id: topic.id, ...(years.length ? { years: years.join('|') } : {}) } })} accessibilityRole="button" accessibilityLabel={`${topic.name}, ${topicCount(topic, years)} questions`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 44 }}>
         <View style={{ flex: 1 }}>
-          <Text style={[type['type/body-m'], { color: color('text/primary') }]}>{topic.name}</Text>
+          <Text style={[type['type/body-m'], { color: color('text/primary') }]}>{topic.name}<Expected value={topic.expected} /></Text>
           <Text style={[type['type/caption'], { color: color(STATUS_TONE[topic.status]) }]}>{STATUS_LABEL[topic.status]}</Text>
           {path ? <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>{path}</Text> : null}
         </View>

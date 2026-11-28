@@ -1,3 +1,6 @@
+import { RichContent } from '@/src/rich/RichContent';
+import { MediaImage } from '@/src/rich/MediaImage';
+import type { MediaMap } from '@/src/rich/ast';
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -6,14 +9,14 @@ import { EmptyState, PrimaryButton, Screen, ScreenHeader, SecondaryButton } from
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { ItemBookmarkButton } from '@/src/bookmarks/ItemBookmarkButton';
 import { markPulseRead } from '@/src/api/study';
-import { groupByChapter, LOCAL_SUBJECTS, nextPulseIndex, PULSE_SECONDS } from '@/src/study/logic';
+import { ALL, groupByChapter, nextPulseIndex, PULSE_SECONDS } from '@/src/study/logic';
 import { useStudyItems, type StudyItem } from '@/src/study/useStudyItems';
 
 /** The Pulse reader. One minute per item, then the next. On the last item it returns to the list (production behaviour is still open). */
 export default function PulseReaderRoute() {
   const { id, subject: rawSubject } = useLocalSearchParams<{ id?: string; subject?: string }>();
-  const subject = LOCAL_SUBJECTS.find((s) => s === rawSubject) ?? 'All';
-  const { items } = useStudyItems('pulse');
+  const subject = typeof rawSubject === 'string' && rawSubject ? rawSubject : ALL;
+  const { items, media } = useStudyItems('pulse');
   const ordered = groupByChapter(items, subject).flatMap((g) => g.items);
   const [currentId, setCurrentId] = useState(id ?? '');
   const index = ordered.findIndex((i) => i.id === currentId);
@@ -29,10 +32,10 @@ export default function PulseReaderRoute() {
     );
   }
   const nextIdx = nextPulseIndex(index, ordered.length);
-  return <Reader key={item.id} item={item} position={`${index + 1} of ${ordered.length}`} onNext={() => (nextIdx == null ? router.back() : setCurrentId(ordered[nextIdx].id))} last={nextIdx == null} />;
+  return <Reader key={item.id} item={item} media={media} position={`${index + 1} of ${ordered.length}`} onNext={() => (nextIdx == null ? router.back() : setCurrentId(ordered[nextIdx].id))} last={nextIdx == null} />;
 }
 
-function Reader({ item, position, onNext, last }: { item: StudyItem; position: string; onNext: () => void; last: boolean }) {
+function Reader({ item, media, position, onNext, last }: { item: StudyItem; media: MediaMap; position: string; onNext: () => void; last: boolean }) {
   const { color, type, space, radius } = useTheme();
   const qc = useQueryClient();
   const read = useMutation({ mutationFn: () => markPulseRead(item.id), onSuccess: () => void qc.invalidateQueries({ queryKey: ['pulse'] }) });
@@ -60,9 +63,15 @@ function Reader({ item, position, onNext, last }: { item: StudyItem; position: s
       </View>
       <ScrollView contentContainerStyle={{ padding: space.md, gap: space.sm, paddingBottom: space['3xl'] }}>
         <Text style={[type['type/overline'], { color: color('text/tertiary') }]}>{item.chapter_name.toUpperCase()} · {item.subject_name}</Text>
+        {item.meta && item.meta !== 'Read' ? <Text style={[type['type/caption'], { color: color('text/secondary') }]}>{item.meta.replace(' · Read', '')}</Text> : null}
         <Text style={[type['type/h1'], { color: color('text/primary') }]}>{item.title}</Text>
         <View style={{ backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.md }}>
-          <Text style={[type['type/body-l'], { color: color('text/primary'), lineHeight: 26 }]}>{item.body || 'No details were added for this item.'}</Text>
+          {item.body ? (
+            <RichContent value={item.body} format="rich_v1" media={media} variant="explanation" />
+          ) : !item.mediaId ? (
+            <Text style={[type['type/body-l'], { color: color('text/secondary') }]}>No details were added for this item.</Text>
+          ) : null}
+          {item.mediaId && media[item.mediaId] ? <View style={{ marginTop: item.body ? space.sm : 0 }}><MediaImage media={media[item.mediaId]} /></View> : null}
         </View>
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           <View style={{ flex: 1 }}>

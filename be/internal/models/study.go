@@ -13,18 +13,7 @@ const (
 	SchemaConfident   = "confident"
 )
 
-// SchemaTopic is one syllabus topic under a chapter, with the questions asked on it by year.
-type SchemaTopic struct {
-	ID         uuid.UUID `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
-	CourseID   uuid.UUID `gorm:"type:uuid;not null;index" json:"course_id"`
-	SubjectID  uuid.UUID `gorm:"type:uuid;not null;index" json:"subject_id"`
-	ChapterID  uuid.UUID `gorm:"type:uuid;not null;index" json:"chapter_id"`
-	Name       string    `gorm:"type:text;not null" json:"name"`
-	OrderIndex int       `gorm:"not null;default:0" json:"order_index"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-// SchemaYear is one row of the "Year | Subtopic | Qs" table. An empty Subtopic is the topic itself.
+// SchemaYear is one row (topic_id is a Course Structure topic) of the "Year | Subtopic | Qs" table. An empty Subtopic is the topic itself.
 type SchemaYear struct {
 	ID        uuid.UUID `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
 	TopicID   uuid.UUID `gorm:"type:uuid;not null;index" json:"topic_id"`
@@ -46,10 +35,13 @@ type SchemaStatus struct {
 
 // PulseItem is a one-minute revision item shown under its chapter.
 type PulseItem struct {
-	ID         uuid.UUID  `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
-	CourseID   uuid.UUID  `gorm:"type:uuid;not null;index" json:"course_id"`
-	SubjectID  uuid.UUID  `gorm:"type:uuid;not null;index" json:"subject_id"`
-	ChapterID  uuid.UUID  `gorm:"type:uuid;not null;index" json:"chapter_id"`
+	ID        uuid.UUID  `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
+	CourseID  uuid.UUID  `gorm:"type:uuid;not null;index" json:"course_id"`
+	SubjectID uuid.UUID  `gorm:"type:uuid;not null;index" json:"subject_id"`
+	ChapterID uuid.UUID  `gorm:"type:uuid;not null;index" json:"chapter_id"`
+	TopicID   *uuid.UUID `gorm:"type:uuid" json:"topic_id,omitempty"`
+	// MediaID is the explanation image shown with the text.
+	MediaID    *uuid.UUID `gorm:"type:uuid" json:"media_id,omitempty"`
 	Title      string     `gorm:"type:text;not null" json:"title"`
 	Body       string     `gorm:"type:text;not null;default:''" json:"body"`
 	AuthorID   *uuid.UUID `gorm:"type:uuid" json:"author_id,omitempty"`

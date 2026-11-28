@@ -121,11 +121,11 @@ func main() {
 				must(g.Create(&ch).Error)
 			}
 			chapters = append(chapters, ref{s, ch})
-			// Schema topics
+			// Course Structure topics, which Schema reads
 			for ti, t := range c.Topics {
-				var st models.SchemaTopic
+				var st models.Topic
 				if g.Where("chapter_id = ? AND name = ?", ch.ID, t.Name).First(&st).Error != nil {
-					st = models.SchemaTopic{CourseID: course.ID, SubjectID: s.ID, ChapterID: ch.ID, Name: t.Name, OrderIndex: ti + 1}
+					st = models.Topic{ChapterID: ch.ID, Name: t.Name, OrderIndex: ti + 1}
 					must(g.Create(&st).Error)
 					for _, y := range t.Years {
 						label := y[0].(string)
@@ -141,7 +141,9 @@ func main() {
 			g.Model(&models.PulseItem{}).Where("chapter_id = ?", ch.ID).Count(&pn)
 			if pn == 0 {
 				for i, t := range c.Topics {
-					must(g.Create(&models.PulseItem{CourseID: course.ID, SubjectID: s.ID, ChapterID: ch.ID, Title: t.Name + ": the one idea to remember", Body: fmt.Sprintf("%s in %s. Read this once, say it back in your own words, then try two questions on it. Sample content for testing the Pulse reader and its one-minute timer.", t.Name, c.Name), AuthorID: &teacher.ID, OrderIndex: i + 1, IsActive: true}).Error)
+					var tp models.Topic
+					g.Where("chapter_id = ? AND name = ?", ch.ID, t.Name).First(&tp)
+					must(g.Create(&models.PulseItem{CourseID: course.ID, SubjectID: s.ID, ChapterID: ch.ID, TopicID: &tp.ID, Title: t.Name + ": the one idea to remember", Body: fmt.Sprintf("%s in %s. Read this once, say it back in your own words, then try two questions on it. Sample content for testing the Pulse reader and its one-minute timer.", t.Name, c.Name), AuthorID: &teacher.ID, OrderIndex: i + 1, IsActive: true}).Error)
 				}
 			}
 		}
@@ -266,9 +268,12 @@ func main() {
 		if g.Where("title = ?", h.Title).First(&e).Error == nil {
 			continue
 		}
-		h.AuthorID, h.Status = teacher.ID, models.StatusPublished
+		h.AuthorID, h.Status, h.CourseID = teacher.ID, models.StatusPublished, &course.ID
 		must(g.Create(&h).Error)
 	}
+
+	seedCR004(g, course, teacher)
+	seedCR005(g, course, student)
 
 	// Home banner and message
 	var bn int64
@@ -285,5 +290,7 @@ func main() {
 	fmt.Println("  Admin:   7386868169 (or +917386868169)")
 	fmt.Println("  Teacher: +919000000002")
 	fmt.Println("  Student: +919000000001")
+	fmt.Println("  Class 10 teacher (one course): +919000000003")
+	fmt.Println("  Class 10 student: +919000000004")
 	fmt.Println("  OTPs are printed in the server log as [OTP STUB].")
 }

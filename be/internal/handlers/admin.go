@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"time"
 
+	"strings"
+
 	"codon-backend/internal/httpx"
 	"codon-backend/internal/middleware"
 	"codon-backend/internal/models"
@@ -302,4 +304,48 @@ type adminUserSubscriptionResponse struct {
 type adminUserSessionsResponse struct {
 	Sessions    []models.Session `json:"sessions"`
 	ActiveCount int              `json:"active_count"`
+}
+
+// UpdateTeacherCourse godoc
+//
+//	@Summary		Give a teacher one course or All Courses (Admin)
+//	@Description	course_id is the one course the teacher works in; null (or empty) means All Courses. There is no multiple selection.
+//	@Tags			Admin
+//	@Security		BearerAuth
+//	@Accept			json
+//	@Param			id	path	string	true	"Teacher UUID"
+//	@Router			/api/v1/admin/users/{id}/teacher-course [patch]
+func (h *AdminHandler) UpdateTeacherCourse(c *gin.Context) {
+	var req struct {
+		CourseID *string `json:"course_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondErr(c, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	ctx := c.Request.Context()
+	var teacher models.User
+	if h.DB.WithContext(ctx).Where("id = ? AND role = ?", c.Param("id"), models.RoleTeacher).First(&teacher).Error != nil {
+		respondErr(c, http.StatusNotFound, "not_found", "teacher not found")
+		return
+	}
+	upd := map[string]interface{}{"teacher_course_id": nil}
+	label := "all"
+	if req.CourseID != nil && strings.TrimSpace(*req.CourseID) != "" {
+		var course models.Course
+		if h.DB.WithContext(ctx).Where("id = ?", strings.TrimSpace(*req.CourseID)).First(&course).Error != nil {
+			respondErr(c, http.StatusBadRequest, "invalid_course", "course not found")
+			return
+		}
+		upd["teacher_course_id"] = course.ID
+		// The teacher's working course follows: a one-course teacher always works in that course.
+		upd["selected_course_id"] = course.ID
+		label = course.Name
+	}
+	if err := h.DB.WithContext(ctx).Model(&teacher).Updates(upd).Error; err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	_ = auditAdmin(h.DB.WithContext(ctx), middleware.GetUser(c), "user.teacher_course", "user:"+teacher.ID.String(), nil, map[string]string{"course": label})
+	c.JSON(http.StatusOK, messageResponse{Message: "course access updated"})
 }

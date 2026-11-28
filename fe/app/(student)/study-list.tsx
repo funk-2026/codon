@@ -6,7 +6,7 @@ import { BottomSheet, EmptyState, ErrorBanner, PrimaryButton, Screen, ScreenHead
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { ROUTES } from '@/src/navigation/routes';
 import { shadow } from '@/src/theme/elevation';
-import { groupByChapter, LOCAL_SUBJECTS, searchMatch, toggle, type LocalSubject } from '@/src/study/logic';
+import { ALL, groupByChapter, searchMatch, toggle, type SubjectFilter } from '@/src/study/logic';
 import { useStudyItems, type StudyItem, type StudyKind } from '@/src/study/useStudyItems';
 import { useQuery } from '@tanstack/react-query';
 import { ItemBookmarkButton } from '@/src/bookmarks/ItemBookmarkButton';
@@ -23,7 +23,7 @@ export default function StudyListRoute() {
   const router = useRouter();
   const params = useLocalSearchParams<{ kind?: string; subject?: string; q?: string }>();
   const kind: StudyKind = params.kind === 'flashcards' ? 'flashcards' : 'pulse';
-  const subject: LocalSubject = LOCAL_SUBJECTS.find((s) => s === params.subject) ?? 'All';
+  const subject: SubjectFilter = typeof params.subject === 'string' && params.subject ? params.subject : ALL;
   const { items, isPending, isError, refetch } = useStudyItems(kind);
   const [chapterIds, setChapterIds] = useState<string[]>([]);
   const [draft, setDraft] = useState<string[]>([]);

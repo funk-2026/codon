@@ -22,12 +22,15 @@ export function BrainHackSection({ kind, title }: { kind: 'article' | 'video'; t
   const cats = useQuery({ queryKey: ['brain-hack-categories'], queryFn: getBrainHackCategories, staleTime: 10 * 60_000, select: (r) => (r.categories as (string | { key: string; label: string })[]).map((c) => (typeof c === 'string' ? c : c.label ?? c.key)) });
   const categories = cats.data?.length ? cats.data : [...BRAIN_HACK_CATEGORIES];
   const q = useInfiniteQuery({
-    queryKey: ['brain-hacks', kind, category],
-    queryFn: ({ pageParam }) => listBrainHacks({ kind, category, limit: 10, cursor: pageParam ?? undefined }),
+    // Videos come as one numbered list (Video 1, 2, 3…), filtered here so the numbers never change with the filter.
+    queryKey: ['brain-hacks', kind, kind === 'video' ? 'all' : category],
+    queryFn: ({ pageParam }) => listBrainHacks({ kind, category: kind === 'video' ? undefined : category, limit: kind === 'video' ? 500 : 10, cursor: pageParam ?? undefined }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
-  const rows: BrainHack[] = q.data?.pages.flatMap((p) => p.brain_hacks) ?? [];
+  const allRows: BrainHack[] = q.data?.pages.flatMap((p) => p.brain_hacks) ?? [];
+  const numberOf = new Map(allRows.map((h, i) => [h.id, i + 1]));
+  const rows = kind === 'video' && category ? allRows.filter((h) => h.category === category) : allRows;
   const media: MediaMap = Object.assign({}, ...(q.data?.pages.map((p) => p.media ?? {}) ?? []));
 
   const options = [{ key: 'all', label: 'All' }, ...categories.map((c) => ({ key: c, label: c }))];
@@ -54,8 +57,8 @@ export function BrainHackSection({ kind, title }: { kind: 'article' | 'video'; t
             return (
               <LectureRow
                 key={h.id}
-                title={h.title}
-                detail={`${h.category} · ${video ? mmss(h.duration_seconds) || 'Video' : `${h.read_minutes} min read`}`}
+                title={video ? `Video ${numberOf.get(h.id)}` : h.title}
+                detail={video ? [h.title, mmss(h.duration_seconds)].filter(Boolean).join(' · ') : `${h.category} · ${h.read_minutes} min read`}
                 cover={
                   cover ? (
                     <>
