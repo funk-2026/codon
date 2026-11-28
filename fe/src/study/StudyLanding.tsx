@@ -7,7 +7,9 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { ROUTES } from '@/src/navigation/routes';
 import { shadow } from '@/src/theme/elevation';
 import { useRefetchOnFocus } from '@/src/queries/useRefetchOnFocus';
-import { countBySubject, LOCAL_SUBJECTS, searchMatch } from './logic';
+import { ALL, countBySubject, searchMatch } from './logic';
+import { useCurriculum } from '@/src/queries/curriculum';
+import { switchedOn } from '@/src/api/courses';
 import { useStudyItems, type StudyKind } from './useStudyItems';
 
 const COPY: Record<StudyKind, { title: string; noun: string; empty: string }> = {
@@ -15,11 +17,15 @@ const COPY: Record<StudyKind, { title: string; noun: string; empty: string }> = 
   flashcards: { title: 'Flashcards', noun: 'decks', empty: 'Decks appear here once they are published.' },
 };
 
-/** Opens to All / Physics / Chemistry / Biology, a search icon, and the blue analysis entry. No bookmark strip here. */
+/** Opens to All plus the course's own subjects, a search icon, and the blue analysis entry. No bookmark strip here. */
 export function StudyLanding({ kind }: { kind: StudyKind }) {
   const { color, type, space, radius } = useTheme();
   const router = useRouter();
   const { items, isPending, isError, refetch } = useStudyItems(kind);
+  // The subjects created for this course, in Course Structure order. Nothing else is listed.
+  const cur = useCurriculum();
+  // Subjects whose Pulse / Flashcards are switched off in Course Structure are left out.
+  const subjects = [ALL, ...(cur.data?.course.subjects ?? []).filter((s) => switchedOn(kind, s)).map((s) => s.name)];
   useRefetchOnFocus(refetch);
   const [searching, setSearching] = useState(false);
   const [q, setQ] = useState('');
@@ -65,10 +71,10 @@ export function StudyLanding({ kind }: { kind: StudyKind }) {
           [0, 1, 2, 3].map((i) => <SkeletonBlock key={i} height={64} radius={radius.lg} />)
         ) : isError ? (
           <ErrorBanner onRetry={refetch} />
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && subjects.length <= 1 ? (
           <EmptyState icon={<MagnifyingGlass size={32} color={color('text/tertiary')} />} title={`No ${c.noun} yet`} description={c.empty} />
         ) : (
-          LOCAL_SUBJECTS.map((s) => (
+          subjects.map((s) => (
             <Pressable key={s} onPress={() => open(s)} accessibilityRole="button" accessibilityLabel={`${s}, ${countBySubject(items, s)} ${c.noun}`} style={({ pressed }) => [{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.md, opacity: pressed ? 0.94 : 1 }, shadow()]}>
               <Text style={[type['type/h3'], { color: color('text/primary'), flex: 1 }]}>{s}</Text>
               <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>{countBySubject(items, s)} {c.noun}</Text>

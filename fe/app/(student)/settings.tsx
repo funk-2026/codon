@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { CaretRight } from 'phosphor-react-native';
-import * as SecureStore from 'expo-secure-store';
-import { SecondaryButton, SegmentedControl, useToast, ScreenHeader, Screen, ConfirmDialog } from '@/src/components';
+import { ArrowsLeftRight, Bell, DeviceMobile, DownloadSimple, Fire, Flag, GraduationCap, Palette, SignOut, Trash, Vibrate } from 'phosphor-react-native';
+import Constants from 'expo-constants';
+import { SegmentedControl, useToast, ScreenHeader, Screen, ConfirmDialog } from '@/src/components';
+import { AppSwitch, SettingsGroup, SettingsRow } from '@/src/settings/SettingsList';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/auth/AuthContext';
 import { deleteAccount } from '@/src/api/profile';
@@ -18,61 +19,8 @@ import * as Sharing from 'expo-sharing';
 import { apiFetch } from '@/src/api/client';
 import { useOpenRolePicker } from '@/src/navigation/useOpenRolePicker';
 
-const SOUND_EFFECTS_KEY = 'codon_pref_sound_effects';
-
-function GroupLabel({ label }: { label: string }) {
-  const { color, type, space } = useTheme();
-  return (
-    <Text
-      style={[type['type/overline'], { color: color('text/tertiary'), marginBottom: space.xs }]}
-    >
-      {label}
-    </Text>
-  );
-}
-
-function Row({
-  label,
-  caption,
-  onPress,
-  trailing,
-}: {
-  label: string;
-  caption?: string;
-  onPress?: () => void;
-  trailing?: React.ReactNode;
-}) {
-  const { color, type, space, radius } = useTheme();
-  const Wrapper = onPress ? Pressable : View;
-  return (
-    <Wrapper
-      onPress={onPress}
-      style={({ pressed }: { pressed?: boolean } = {}) => [
-        {
-          backgroundColor: color('bg/surface'),
-          borderRadius: radius.md,
-          padding: space.md,
-          flexDirection: 'row',
-          alignItems: 'center',
-          opacity: pressed ? 0.9 : 1,
-        },
-      ]}
-    >
-      <View style={{ flex: 1 }}>
-        <Text style={[type['type/body-l'], { color: color('text/primary') }]}>{label}</Text>
-        {caption ? (
-          <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: 2 }]}>
-            {caption}
-          </Text>
-        ) : null}
-      </View>
-      {trailing ?? (onPress ? <CaretRight size={18} color={color('text/tertiary')} /> : null)}
-    </Wrapper>
-  );
-}
-
 export default function SettingsRoute() {
-  const { color, type, space, radius, preference, setPreference } = useTheme();
+  const { color, type, space, preference, setPreference } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const openRolePicker = useOpenRolePicker();
@@ -109,22 +57,9 @@ export default function SettingsRoute() {
     }
   };
 
-  const [soundEffects, setSoundEffectsState] = useState(true);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      const storedSound = await SecureStore.getItemAsync(SOUND_EFFECTS_KEY);
-      if (storedSound != null) setSoundEffectsState(storedSound === 'true');
-    })();
-  }, []);
-
-  const setSoundEffects = (value: boolean) => {
-    setSoundEffectsState(value);
-    SecureStore.setItemAsync(SOUND_EFFECTS_KEY, String(value));
-  };
 
   const push = usePush();
   const pushOn = push.permission === 'granted' && push.prefs?.push_enabled !== false;
@@ -157,103 +92,94 @@ export default function SettingsRoute() {
       setDeleteConfirmOpen(false);
       await auth.signOut();
       router.replace(ROUTES.auth.phoneEntry);
-    } catch (err) {
+    } catch {
       show('Couldn’t delete your account. Try again.', 'error');
     } finally {
       setDeleting(false);
     }
   };
 
+  const isAdmin = auth.status === 'authenticated' && auth.user.role === 'admin';
+  const version = Constants.expoConfig?.version ?? '';
+
   return (
     <Screen>
       <ScreenHeader title="Settings" />
 
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: space['3xl'] + insets.bottom }}
+        contentContainerStyle={{ paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space['3xl'] + insets.bottom, gap: space.lg }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ marginTop: space.xl }}>
-          <GroupLabel label="Appearance and feedback" />
-          <View style={{ gap: space.xs }}>
-            <View style={{ backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.md, gap: space.xs }}>
-              <Text style={[type['type/body-l'], { color: color('text/primary') }]}>Theme</Text>
-              <SegmentedControl
-                options={[{ key: 'light' as const, label: 'Light' }, { key: 'dark' as const, label: 'Dark' }, { key: 'system' as const, label: 'System' }]}
-                value={preference}
-                onChange={setPreference}
-              />
-            </View>
-            <Row
-              label="Sound effects"
-              caption="Coming soon"
-              trailing={<Switch value={soundEffects} onValueChange={setSoundEffects} trackColor={{ false: color('border/strong'), true: color('accent/default') }} thumbColor={color('bg/surface')} />}
+        <SettingsGroup title="APPEARANCE AND FEEDBACK">
+          <SettingsRow icon={Palette} label="Theme" caption="System follows your phone’s setting">
+            <SegmentedControl
+              options={[{ key: 'light' as const, label: 'Light' }, { key: 'dark' as const, label: 'Dark' }, { key: 'system' as const, label: 'System' }]}
+              value={preference}
+              onChange={setPreference}
             />
-            <Row
-              label="Wrong-answer vibration"
-              caption="A short buzz in QBank and Custom Module Regular mode. Never during an exam."
-              trailing={<Switch value={vibrate} onValueChange={changeVibrate} accessibilityLabel="Wrong-answer vibration" trackColor={{ false: color('border/strong'), true: color('accent/default') }} thumbColor={color('bg/surface')} />}
-            />
-          </View>
-        </View>
-
-        <View style={{ marginTop: space.lg }}>
-          <GroupLabel label="Notifications and reminders" />
-          <View style={{ gap: space.xs }}>
-            <Row
-              label="Push notifications"
-              caption={pushCopy.caption}
-              trailing={<Switch value={pushOn} disabled={!pushCopy.canToggle} onValueChange={onPushToggle} accessibilityLabel="Push notifications" trackColor={{ false: color('border/strong'), true: color('accent/default') }} thumbColor={color('bg/surface')} />}
-            />
-            {pushOn ? (
-              <>
-                <Row
-                  label="Streak reminders"
-                  caption="A nudge if you’re about to lose your streak"
-                  trailing={<Switch value={push.prefs?.streak_nudges !== false} onValueChange={(v) => push.setPref({ streak_nudges: v }).catch(() => show('Couldn’t save.', 'error'))} accessibilityLabel="Streak reminders" trackColor={{ false: color('border/strong'), true: color('accent/default') }} thumbColor={color('bg/surface')} />}
-                />
-                <Row
-                  label="Question report updates"
-                  caption="When a question you reported is reviewed"
-                  trailing={<Switch value={push.prefs?.report_updates !== false} onValueChange={(v) => push.setPref({ report_updates: v }).catch(() => show('Couldn’t save.', 'error'))} accessibilityLabel="Question report updates" trackColor={{ false: color('border/strong'), true: color('accent/default') }} thumbColor={color('bg/surface')} />}
-                />
-              </>
-            ) : null}
-            <ReminderRow kind="practice" />
-            <ReminderRow kind="water" />
-            <ReminderRow kind="breathing" />
-          </View>
-        </View>
-
-        <View style={{ marginTop: space.lg }}>
-          <GroupLabel label="Account" />
-          <View style={{ gap: space.xs }}>
-            <Row label="Change course" onPress={() => router.push({ pathname: ROUTES.auth.profileSetup as any, params: { edit: '1' } })} />
-            {auth.status === 'authenticated' && auth.user.role === 'admin' ? <Row label="Switch role" onPress={switchRole} /> : null}
-            <Row label="Manage devices" onPress={() => router.push(ROUTES.student.manageDevices)} />
-            <Row label={exporting ? 'Preparing your data…' : 'Download my data'} onPress={() => { if (!exporting) void exportData(); }} />
-          </View>
-        </View>
-
-        <View style={{ marginTop: space.lg }}>
-          <GroupLabel label="Delete account" />
-          <Row
-            label="Delete account"
-            caption="Permanently delete your account and data"
-            onPress={() => setDeleteConfirmOpen(true)}
+          </SettingsRow>
+          <SettingsRow
+            icon={Vibrate}
+            tint="neutral"
+            label="Wrong-answer vibration"
+            caption="A short buzz in QBank and Custom Module Regular mode. Never during an exam."
+            onPress={() => changeVibrate(!vibrate)}
+            trailing={<AppSwitch value={vibrate} onValueChange={changeVibrate} accessibilityLabel="Wrong-answer vibration" />}
           />
-        </View>
+        </SettingsGroup>
 
-        <View style={{ marginTop: space['2xl'], alignItems: 'center' }}>
-          <SecondaryButton
-            label="Log out"
-            variant="danger"
-            onPress={() => setLogoutConfirmOpen(true)}
-            style={{ alignSelf: 'stretch' }}
+        <SettingsGroup title="NOTIFICATIONS">
+          <SettingsRow
+            icon={Bell}
+            label="Push notifications"
+            caption={pushCopy.caption}
+            trailing={<AppSwitch value={pushOn} disabled={!pushCopy.canToggle} onValueChange={(v) => void onPushToggle(v)} accessibilityLabel="Push notifications" />}
           />
-          <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: space.md }]}>
-            Codon v1.0.0
-          </Text>
-        </View>
+          {pushOn ? (
+            <SettingsRow
+              icon={Fire}
+              tint="warning"
+              label="Streak reminders"
+              caption="A nudge if you’re about to lose your streak"
+              trailing={<AppSwitch value={push.prefs?.streak_nudges !== false} onValueChange={(v) => void push.setPref({ streak_nudges: v }).catch(() => show('Couldn’t save.', 'error'))} accessibilityLabel="Streak reminders" />}
+            />
+          ) : null}
+          {pushOn ? (
+            <SettingsRow
+              icon={Flag}
+              tint="neutral"
+              label="Question report updates"
+              caption="When a question you reported is reviewed"
+              trailing={<AppSwitch value={push.prefs?.report_updates !== false} onValueChange={(v) => void push.setPref({ report_updates: v }).catch(() => show('Couldn’t save.', 'error'))} accessibilityLabel="Question report updates" />}
+            />
+          ) : null}
+        </SettingsGroup>
+
+        <SettingsGroup title="DAILY REMINDERS" footer="Pick one or more times. Reminders come from your phone, so they work offline.">
+          <ReminderRow kind="practice" />
+          <ReminderRow kind="water" />
+          <ReminderRow kind="breathing" />
+        </SettingsGroup>
+
+        <SettingsGroup title="ACCOUNT">
+          <SettingsRow icon={GraduationCap} label="Change course" onPress={() => router.push({ pathname: ROUTES.auth.profileSetup as any, params: { edit: '1' } })} />
+          {isAdmin ? <SettingsRow icon={ArrowsLeftRight} label="Switch role" onPress={() => void switchRole()} /> : null}
+          <SettingsRow icon={DeviceMobile} label="Manage devices" onPress={() => router.push(ROUTES.student.manageDevices)} />
+          <SettingsRow
+            icon={DownloadSimple}
+            label={exporting ? 'Preparing your data…' : 'Download my data'}
+            caption="A copy of your profile, plans and test results"
+            disabled={exporting}
+            onPress={() => void exportData()}
+          />
+        </SettingsGroup>
+
+        <SettingsGroup>
+          <SettingsRow icon={SignOut} tint="neutral" label="Log out" onPress={() => setLogoutConfirmOpen(true)} />
+          <SettingsRow icon={Trash} tone="danger" label="Delete account" caption="Permanently deletes your account and data" onPress={() => setDeleteConfirmOpen(true)} />
+        </SettingsGroup>
+
+        {version ? <Text style={[type['type/caption'], { color: color('text/tertiary'), textAlign: 'center' }]}>Codon v{version}</Text> : null}
       </ScrollView>
 
       <ConfirmDialog
@@ -279,8 +205,3 @@ export default function SettingsRoute() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center' },
-});

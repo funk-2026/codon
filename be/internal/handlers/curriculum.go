@@ -58,6 +58,9 @@ func (h *CurriculumHandler) CreateSubject(c *gin.Context) {
 		Description: req.Description,
 		OrderIndex:  req.OrderIndex,
 	}
+	if subject.OrderIndex == 0 {
+		h.DB.Model(&models.Subject{}).Where("course_id = ?", courseID).Select("COALESCE(max(order_index), 0) + 1").Scan(&subject.OrderIndex)
+	}
 
 	if err := h.DB.WithContext(c.Request.Context()).Create(&subject).Error; err != nil {
 		respondErr(c, http.StatusInternalServerError, "internal", "failed to create subject")
@@ -155,6 +158,9 @@ func (h *CurriculumHandler) CreateChapter(c *gin.Context) {
 		Description: req.Description,
 		OrderIndex:  req.OrderIndex,
 	}
+	if chapter.OrderIndex == 0 {
+		h.DB.Model(&models.Chapter{}).Where("subject_id = ?", subjectID).Select("COALESCE(max(order_index), 0) + 1").Scan(&chapter.OrderIndex)
+	}
 
 	if err := h.DB.WithContext(c.Request.Context()).Create(&chapter).Error; err != nil {
 		respondErr(c, http.StatusInternalServerError, "internal", "failed to create chapter")
@@ -251,7 +257,7 @@ func (h *CurriculumHandler) GetCurriculum(c *gin.Context) {
 	}
 
 	var subjects []models.Subject
-	h.DB.WithContext(c.Request.Context()).Where("course_id = ?", courseID).Order("order_index ASC").Find(&subjects)
+	h.DB.WithContext(c.Request.Context()).Where("course_id = ?", courseID).Order("order_index ASC, name ASC").Find(&subjects)
 
 	var chapters []models.Chapter
 	if len(subjects) > 0 {
@@ -259,7 +265,19 @@ func (h *CurriculumHandler) GetCurriculum(c *gin.Context) {
 		for i, s := range subjects {
 			subjectIDs[i] = s.ID
 		}
-		h.DB.WithContext(c.Request.Context()).Where("subject_id IN ?", subjectIDs).Order("order_index ASC").Find(&chapters)
+		h.DB.WithContext(c.Request.Context()).Where("subject_id IN ?", subjectIDs).Order("order_index ASC, name ASC").Find(&chapters)
+	}
+	topicsByChapter := map[uuid.UUID][]curriculumTopicView{}
+	if len(chapters) > 0 {
+		chapterIDs := make([]uuid.UUID, len(chapters))
+		for i, ch := range chapters {
+			chapterIDs[i] = ch.ID
+		}
+		var topics []models.Topic
+		h.DB.WithContext(c.Request.Context()).Where("chapter_id IN ?", chapterIDs).Order("order_index ASC, name ASC").Find(&topics)
+		for _, t := range topics {
+			topicsByChapter[t.ChapterID] = append(topicsByChapter[t.ChapterID], curriculumTopicView{ID: t.ID, Name: t.Name, OrderIndex: t.OrderIndex, Expected: t.ExpectedQuestions})
+		}
 	}
 
 	// Fetch published content counts per chapter
@@ -299,6 +317,9 @@ func (h *CurriculumHandler) GetCurriculum(c *gin.Context) {
 			OrderIndex:   chap.OrderIndex,
 			ContentCount: contentMap[chap.ID],
 			TestCount:    testMap[chap.ID],
+			Expected:     chap.ExpectedQuestions,
+			Topics:       nonNilTopics(topicsByChapter[chap.ID]),
+			HiddenTypes:  nonNilStrings(chap.HiddenTypes),
 		})
 	}
 
@@ -309,10 +330,12 @@ func (h *CurriculumHandler) GetCurriculum(c *gin.Context) {
 			chaps = []curriculumChapterView{}
 		}
 		subjectViews[i] = curriculumSubjectView{
-			ID:         sub.ID,
-			Name:       sub.Name,
-			OrderIndex: sub.OrderIndex,
-			Chapters:   chaps,
+			ID:          sub.ID,
+			Name:        sub.Name,
+			OrderIndex:  sub.OrderIndex,
+			Expected:    sub.ExpectedQuestions,
+			Chapters:    chaps,
+			HiddenTypes: nonNilStrings(sub.HiddenTypes),
 		}
 	}
 
@@ -353,19 +376,40 @@ type updateChapterRequest struct {
 	CoverMediaID *string `json:"cover_media_id"`
 }
 
+type curriculumTopicView struct {
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	OrderIndex int       `json:"order_index"`
+	Expected   *int      `json:"expected"`
+}
+
+func nonNilTopics(t []curriculumTopicView) []curriculumTopicView {
+	if t == nil {
+		return []curriculumTopicView{}
+	}
+	return t
+}
+
 type curriculumChapterView struct {
 	ID           uuid.UUID `json:"id"`
 	Name         string    `json:"name" example:"Thermodynamics"`
 	OrderIndex   int       `json:"order_index" example:"1"`
 	ContentCount int       `json:"content_count" example:"5"`
 	TestCount    int       `json:"test_count" example:"2"`
+	Expected     *int      `json:"expected"`
+	// HiddenTypes: content types switched off for this chapter (Course Structure switches).
+	HiddenTypes []string              `json:"hidden_types"`
+	Topics      []curriculumTopicView `json:"topics"`
 }
 
 type curriculumSubjectView struct {
-	ID         uuid.UUID               `json:"id"`
-	Name       string                  `json:"name" example:"Physics"`
-	OrderIndex int                     `json:"order_index" example:"1"`
-	Chapters   []curriculumChapterView `json:"chapters"`
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name" example:"Physics"`
+	OrderIndex int       `json:"order_index" example:"1"`
+	Expected   *int      `json:"expected"`
+	// HiddenTypes: content types switched off for the whole subject.
+	HiddenTypes []string                `json:"hidden_types"`
+	Chapters    []curriculumChapterView `json:"chapters"`
 }
 
 type curriculumCourseView struct {
@@ -445,6 +489,12 @@ func (h *CurriculumHandler) CreateCourse(c *gin.Context) {
 		if err := tx.Create(&course).Error; err != nil {
 			return err
 		}
+		// Every course starts with its free trial plan (the admin can change its length or switch it off).
+		trial := models.SubscriptionPlan{Name: "Free for 3 days", CourseID: course.ID, DurationDays: 3, PricePaise: 0, Currency: "INR",
+			Benefits: []string{"Full access to this course for 3 days"}, IsActive: true, IsTrial: true, CreatedBy: middleware.GetUser(c).ID}
+		if err := tx.Create(&trial).Error; err != nil {
+			return err
+		}
 		return auditAdmin(tx, middleware.GetUser(c), "course.create", "course:"+course.ID.String(), nil, map[string]string{"name": course.Name})
 	})
 	if err != nil {
@@ -454,89 +504,9 @@ func (h *CurriculumHandler) CreateCourse(c *gin.Context) {
 	c.JSON(http.StatusCreated, course)
 }
 
-// inUse refuses a delete while anything still points at the row. FK columns only exist on some tables,
-// so each referencing table is counted explicitly.
-func inUse(tx *gorm.DB, col string, id uuid.UUID, tables []string, code, msg string) error {
-	for _, t := range tables {
-		var n int64
-		if err := tx.Table(t).Where(col+" = ?", id).Count(&n).Error; err != nil {
-			return err
-		}
-		if n > 0 {
-			return services.Conflict(code, msg)
-		}
+func nonNilStrings(v []string) []string {
+	if v == nil {
+		return []string{}
 	}
-	return nil
-}
-
-// DeleteChapter godoc
-//
-//	@Summary		Delete an empty chapter (Admin)
-//	@Description	Only a chapter with no lessons, tests, questions, decks or topics can be deleted.
-//	@Tags			Courses
-//	@Security		BearerAuth
-//	@Produce		json
-//	@Param			id	path		string	true	"Chapter UUID"
-//	@Success		200	{object}	messageResponse
-//	@Router			/api/v1/admin/chapters/{id} [delete]
-func (h *CurriculumHandler) DeleteChapter(c *gin.Context) {
-	id, ok := httpx.ParamUUID(c, "id")
-	if !ok {
-		return
-	}
-	err := h.DB.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
-		var ch models.Chapter
-		if err := tx.Where("id = ?", id).First(&ch).Error; err != nil {
-			return err
-		}
-		if err := inUse(tx, "chapter_id", id, []string{"content_items", "tests", "questions", "flashcard_decks", "topics"},
-			"chapter_in_use", "this chapter still has content, tests or questions; move or remove them first"); err != nil {
-			return err
-		}
-		if err := tx.Where("id = ?", id).Delete(&models.Chapter{}).Error; err != nil {
-			return err
-		}
-		return auditAdmin(tx, middleware.GetUser(c), "chapter.delete", "chapter:"+id.String(), map[string]string{"name": ch.Name}, nil)
-	})
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, messageResponse{Message: "chapter deleted"})
-}
-
-// DeleteSubject godoc
-//
-//	@Summary		Delete an empty subject (Admin)
-//	@Description	Only a subject with no chapters, tests, questions or decks can be deleted.
-//	@Tags			Courses
-//	@Security		BearerAuth
-//	@Produce		json
-//	@Param			id	path		string	true	"Subject UUID"
-//	@Success		200	{object}	messageResponse
-//	@Router			/api/v1/admin/subjects/{id} [delete]
-func (h *CurriculumHandler) DeleteSubject(c *gin.Context) {
-	id, ok := httpx.ParamUUID(c, "id")
-	if !ok {
-		return
-	}
-	err := h.DB.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
-		var sub models.Subject
-		if err := tx.Where("id = ?", id).First(&sub).Error; err != nil {
-			return err
-		}
-		if err := inUse(tx, "subject_id", id, []string{"chapters", "tests", "questions", "flashcard_decks"},
-			"subject_in_use", "this subject still has chapters, tests or questions; remove them first"); err != nil {
-			return err
-		}
-		if err := tx.Where("id = ?", id).Delete(&models.Subject{}).Error; err != nil {
-			return err
-		}
-		return auditAdmin(tx, middleware.GetUser(c), "subject.delete", "subject:"+id.String(), map[string]string{"name": sub.Name}, nil)
-	})
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, messageResponse{Message: "subject deleted"})
+	return v
 }

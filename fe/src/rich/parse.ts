@@ -7,9 +7,10 @@ import type { BlockNode, InlineNode, RichFormat } from './ast';
  * valid syntax degrades to literal text. There is no HTML and no link syntax.
  */
 
-const ESCAPABLE = '\\*~^$![]_';
+const ESCAPABLE = '\\*~^$![]_#';
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const LIST_RE = /^ {0,3}(?:([-*])|(\d{1,3})\.)\s+(.*)$/;
+const HEADING_RE = /^(#{1,2})\s+(\S.*)$/;
 const IMAGE_RE = /^!\[([^\]]*)\]\(media:([0-9a-fA-F-]{36})\)$/;
 
 const isSpace = (c: string | undefined) => c === ' ' || c === '\t' || c === '\n';
@@ -39,7 +40,7 @@ function parseBlocks(text: string): BlockNode[] {
       blocks.push(node);
       return;
     }
-    blocks.push({ type: 'paragraph', children: parseInline(joined, false, false) });
+    blocks.push({ type: 'paragraph', children: parseInline(joined, false, false, false) });
   };
   const flushList = () => {
     if (list) {
@@ -90,6 +91,13 @@ function parseBlocks(text: string): BlockNode[] {
         }
       }
     }
+    const h = HEADING_RE.exec(trimmed);
+    if (h) {
+      flushPara();
+      flushList();
+      blocks.push({ type: 'heading', level: h[1].length as 1 | 2, children: parseInline(h[2].trim(), false, false, false) });
+      continue;
+    }
     const m = LIST_RE.exec(line);
     if (m) {
       flushPara();
@@ -99,7 +107,7 @@ function parseBlocks(text: string): BlockNode[] {
         list = { type: 'list', items: [] };
         if (ordered) list.ordered = true;
       }
-      list.items.push(parseInline(m[3], false, false));
+      list.items.push(parseInline(m[3], false, false, false));
       continue;
     }
     flushList();
@@ -175,7 +183,7 @@ function tryImage(s: string): { len: number; node: InlineNode } | null {
   return { len: closeIdx + 1, node };
 }
 
-function parseInline(s: string, bold: boolean, italic: boolean): InlineNode[] {
+function parseInline(s: string, bold: boolean, italic: boolean, underline: boolean): InlineNode[] {
   const out: InlineNode[] = [];
   let buf = '';
   const flush = () => {
@@ -183,6 +191,7 @@ function parseInline(s: string, bold: boolean, italic: boolean): InlineNode[] {
       const n: InlineNode = { type: 'text', text: buf };
       if (bold) n.bold = true;
       if (italic) n.italic = true;
+      if (underline) n.underline = true;
       out.push(n);
       buf = '';
     }
@@ -211,17 +220,27 @@ function parseInline(s: string, bold: boolean, italic: boolean): InlineNode[] {
       const j = findClose(s, i + 2, '**');
       if (j > 0) {
         flush();
-        out.push(...parseInline(s.slice(i + 2, j), true, italic));
+        out.push(...parseInline(s.slice(i + 2, j), true, italic, underline));
         i = j + 2;
       } else {
         buf += '**';
+        i += 2;
+      }
+    } else if (c === '_' && s[i + 1] === '_') {
+      const j = findClose(s, i + 2, '__');
+      if (j > 0) {
+        flush();
+        out.push(...parseInline(s.slice(i + 2, j), bold, italic, true));
+        i = j + 2;
+      } else {
+        buf += '__';
         i += 2;
       }
     } else if (c === '*') {
       const j = findItalicClose(s, i + 1);
       if (j > 0) {
         flush();
-        out.push(...parseInline(s.slice(i + 1, j), bold, true));
+        out.push(...parseInline(s.slice(i + 1, j), bold, true, underline));
         i = j + 1;
       } else {
         buf += c;
@@ -260,7 +279,7 @@ function mergeText(nodes: InlineNode[]): InlineNode[] {
   const out: InlineNode[] = [];
   for (const n of nodes) {
     const last = out[out.length - 1];
-    if (n.type === 'text' && last && last.type === 'text' && !!last.bold === !!n.bold && !!last.italic === !!n.italic) {
+    if (n.type === 'text' && last && last.type === 'text' && !!last.bold === !!n.bold && !!last.italic === !!n.italic && !!last.underline === !!n.underline) {
       last.text += n.text;
     } else {
       out.push(n);
@@ -292,7 +311,7 @@ export function plainText(text: string, format: RichFormat | string | undefined)
   if (format !== 'rich_v1') return text;
   const lines: string[] = [];
   for (const b of parse(text, format)) {
-    if (b.type === 'paragraph') lines.push(inlinePlain(b.children));
+    if (b.type === 'paragraph' || b.type === 'heading') lines.push(inlinePlain(b.children));
     else if (b.type === 'list') b.items.forEach((it) => lines.push(inlinePlain(it)));
     else if (b.type === 'math_block') lines.push(b.tex);
     else lines.push('[image]');

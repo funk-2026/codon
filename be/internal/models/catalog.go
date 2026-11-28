@@ -4,7 +4,18 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
+
+// Content types an admin can switch off in Course Structure (hidden from students, never deleted).
+const (
+	SwitchQBank      = "qbank"
+	SwitchVideos     = "videos"
+	SwitchPulse      = "pulse"
+	SwitchFlashcards = "flashcards"
+)
+
+var SwitchTypes = []string{SwitchQBank, SwitchVideos, SwitchPulse, SwitchFlashcards}
 
 type Course struct {
 	ID          uuid.UUID `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
@@ -25,8 +36,12 @@ type Subject struct {
 	Name        string    `gorm:"type:text;not null" json:"name"`
 	Description string    `gorm:"type:text" json:"description,omitempty"`
 	OrderIndex  int       `gorm:"not null;default:0" json:"order_index"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	// ExpectedQuestions is the PM's own count of exam questions expected (shown in brackets in Schema).
+	ExpectedQuestions *int `json:"expected_questions"`
+	// HiddenTypes are the content types switched off for the whole subject.
+	HiddenTypes pq.StringArray `gorm:"type:text[];not null;default:'{}'" json:"hidden_types"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
 }
 
 type Chapter struct {
@@ -37,9 +52,12 @@ type Chapter struct {
 	Description string    `gorm:"type:text" json:"description,omitempty"`
 	OrderIndex  int       `gorm:"not null;default:0" json:"order_index"`
 	// CoverMediaID is the image shown as the thumbnail of the chapter's lectures and as the poster of their players.
-	CoverMediaID *uuid.UUID `gorm:"type:uuid" json:"cover_media_id,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	CoverMediaID      *uuid.UUID `gorm:"type:uuid" json:"cover_media_id,omitempty"`
+	ExpectedQuestions *int       `json:"expected_questions"`
+	// HiddenTypes are the content types switched off for this chapter only.
+	HiddenTypes pq.StringArray `gorm:"type:text[];not null;default:'{}'" json:"hidden_types"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
 }
 
 type Topic struct {
@@ -47,7 +65,9 @@ type Topic struct {
 	ChapterID  uuid.UUID `gorm:"type:uuid;not null;index" json:"chapter_id"`
 	Name       string    `gorm:"type:text;not null" json:"name"`
 	OrderIndex int       `gorm:"not null;default:0" json:"order_index"`
-	CreatedAt  time.Time `json:"created_at"`
+	// ExpectedQuestions: see Subject.
+	ExpectedQuestions *int      `json:"expected_questions"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type Tag struct {

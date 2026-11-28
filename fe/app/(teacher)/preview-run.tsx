@@ -144,7 +144,7 @@ export default function PreviewRunRoute() {
     <Screen>
       {header}
       <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: 140 + insets.bottom }}>
-        <View style={{ backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.lg }}>
+        <View style={{ paddingVertical: space.xs }}>
           <Text style={[type['type/overline'], { color: color('text/tertiary'), marginBottom: space['2xs'] }]}>QUESTION {i + 1} OF {qs.length}</Text>
           <RichContent value={q!.question_text} format={q!.content_format} media={media} variant="stem" />
         </View>
@@ -165,7 +165,7 @@ export default function PreviewRunRoute() {
         {!isChecked ? (
           <SecondaryButton label="Check answer" onPress={() => setChecked((c) => ({ ...c, [q!.id]: true }))} disabled={!picked[q!.id]} />
         ) : (
-          <View style={{ backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.md, gap: space.xs }}>
+          <View style={{ paddingTop: space.md, gap: space.xs, borderTopWidth: 0.5, borderTopColor: color('border/subtle') }}>
             <Text style={[type['type/body-m-medium'], { color: picked[q!.id] === q!.correct_option ? color('semantic/success') : color('semantic/danger') }]}>
               {picked[q!.id] === q!.correct_option ? 'Correct' : `Incorrect — the answer is ${q!.correct_option}`}
             </Text>

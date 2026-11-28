@@ -298,7 +298,7 @@ type boardEntry struct {
 	IsMe  bool    `json:"is_me"`
 }
 
-// Leaderboard is the top ten of a test plus where the caller stands. School-style tests have no public board:
+// Leaderboard is the top ten of a test (or the whole board with ?limit=all) plus where the caller stands. School-style tests have no public board:
 // the student only sees their own position. Students who opted out are left off the board but still count in ranks.
 func (h *ExamHandler) Leaderboard(c *gin.Context) {
 	user := middleware.GetUser(c)
@@ -338,12 +338,17 @@ func (h *ExamHandler) Leaderboard(c *gin.Context) {
 		out["me"] = me
 	}
 	if t.ExamStyle != models.ExamStyleSchool {
+		// The result page shows the top five; "Expand more" asks for the whole board (capped for very large tests).
+		max := 10
+		if c.Query("limit") == "all" {
+			max = 1000
+		}
 		entries := []boardEntry{}
 		for i, r := range rows {
 			if r.OptOut && r.UserID != user.ID {
 				continue
 			}
-			if len(entries) >= 10 {
+			if len(entries) >= max {
 				break
 			}
 			rk := 1

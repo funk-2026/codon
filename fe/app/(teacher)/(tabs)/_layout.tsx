@@ -7,7 +7,7 @@ export default function TeacherTabs() {
       tabs={[
         { name: 'home', title: 'Home', Icon: House },
         { name: 'content', title: 'Content', Icon: StackIcon },
-        { name: 'questions', title: 'Questions', Icon: ChatCircleDots },
+        { name: 'questions', title: 'QBank', Icon: ChatCircleDots },
         { name: 'profile', title: 'Profile', Icon: User },
       ]}
     />

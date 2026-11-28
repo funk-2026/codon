@@ -171,6 +171,9 @@ func (s *SubscriptionService) Checkout(ctx context.Context, user *models.User, p
 	if err := s.DB.WithContext(ctx).Where("id = ? AND is_active = ?", planID, true).First(&plan).Error; err != nil {
 		return nil, NotFound("plan_not_found", "plan not found or inactive")
 	}
+	if plan.IsTrial || plan.PricePaise <= 0 {
+		return nil, Invalid("trial_plan", "the free plan starts on its own and cannot be bought")
+	}
 
 	// Create Razorpay order (outside the DB transaction: it is a remote call)
 	order, err := rzp.DefaultClient.CreateOrder(ctx, rzp.CreateOrderRequest{
@@ -294,4 +297,42 @@ func (s *SubscriptionService) MarkPaymentFailed(ctx context.Context, razorpayOrd
 			"failure_reason": reason,
 			"updated_at":     time.Now(),
 		}).Error
+}
+
+// EnsureTrial starts the course's free trial for a student the first time they open the course: one trial per student
+// per course, only when the course has an active trial plan and the student has never had a subscription for it.
+// It is safe to call on every profile load.
+func (s *SubscriptionService) EnsureTrial(ctx context.Context, user *models.User, courseID uuid.UUID) error {
+	if user == nil || user.Role != models.RoleStudent {
+		return nil
+	}
+	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var plan models.SubscriptionPlan
+		if err := tx.Where("course_id = ? AND is_trial AND is_active", courseID).Order("created_at").First(&plan).Error; err != nil {
+			return nil // no trial for this course
+		}
+		var had int64
+		if err := tx.Model(&models.Subscription{}).
+			Where("user_id = ? AND course_id = ? AND status IN ?", user.ID, courseID, []models.SubscriptionStatus{models.SubActive, models.SubExpired, models.SubCancelled}).
+			Count(&had).Error; err != nil {
+			return err
+		}
+		if had > 0 {
+			return nil
+		}
+		// Serialise concurrent first loads of the same student.
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "trial:"+user.ID.String()+":"+courseID.String()).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.Subscription{}).Where("user_id = ? AND course_id = ? AND plan_id = ?", user.ID, courseID, plan.ID).Count(&had).Error; err != nil || had > 0 {
+			return err
+		}
+		days := plan.DurationDays
+		if days <= 0 {
+			days = 3
+		}
+		start := time.Now()
+		end := start.AddDate(0, 0, days)
+		return tx.Create(&models.Subscription{UserID: user.ID, PlanID: plan.ID, CourseID: courseID, Status: models.SubActive, StartDate: &start, EndDate: &end}).Error
+	})
 }

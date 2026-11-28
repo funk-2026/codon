@@ -6,7 +6,8 @@ import { WarningCircle } from 'phosphor-react-native';
 import { EmptyState, SkeletonBlock, TextButton, Screen, ScreenHeader } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { getBrainHack, type BrainHack } from '@/src/api/discover';
-import { MediaImage, RichContent, type MediaMap } from '@/src/rich';
+import { MediaImage, type MediaMap } from '@/src/rich';
+import { ArticleView } from '@/src/brainhack/ArticleView';
 import { StarRating } from '@/src/social/RatingControl';
 import { ApiError } from '@/src/api/client';
 import { ROUTES } from '@/src/navigation/routes';
@@ -56,14 +57,8 @@ export default function BrainHackDetailRoute() {
           <>
             {hack.cover_media_id && media[hack.cover_media_id] ? <View style={{ marginTop: space.md }}><MediaImage media={media[hack.cover_media_id]} /></View> : null}
             <View style={{ marginTop: space.lg }}>
-              <View style={{ backgroundColor: color('accent/tint'), borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 4, alignSelf: 'flex-start' }}>
-                <Text style={[type['type/caption'], { color: color('accent/default') }]}>{hack.category}</Text>
-              </View>
-              <Text accessibilityRole="header" style={[type['type/h1'], { color: color('text/primary'), marginTop: space.xs }]}>{hack.title}</Text>
-              <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: space['2xs'] }]}>{hack.read_minutes} min read</Text>
-            </View>
-            <View style={{ marginTop: space.lg }}>
-              <RichContent value={hack.body} format={hack.content_format} media={media} variant="stem" />
+              <ArticleView a={{ category: hack.category, title: hack.title, intro: hack.intro, body: hack.body, takeaway: hack.takeaway, author_line: hack.author_line, content_format: hack.content_format }} media={media} />
+              <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: space.xs }]}>{hack.read_minutes} min read</Text>
             </View>
             <View style={{ marginTop: space.xl }}>
               <StarRating itemType="brain_hack" itemId={hack.id} value={hack.my_rating ?? null} label="Was this helpful?" />

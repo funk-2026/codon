@@ -41,6 +41,8 @@ type Deps struct {
 	Reference *handlers.ReferenceHandler
 	QBank     *handlers.QBankHandler
 	Study     *handlers.StudyHandler
+	Curr      *handlers.CurriculumHandler
+	Boards    *handlers.BoardPaperHandler
 	Extra     []func(api *gin.RouterGroup, d *Deps) // later milestones plug in here
 }
 
@@ -55,6 +57,8 @@ func NewDeps(db *gorm.DB, auth gin.HandlerFunc, sub *services.SubscriptionServic
 		Reference: handlers.NewReferenceHandler(db),
 		QBank:     handlers.NewQBankHandler(db, sub),
 		Study:     handlers.NewStudyHandler(db),
+		Curr:      handlers.NewCurriculumHandler(db),
+		Boards:    handlers.NewBoardPaperHandler(db),
 		DB:        db, Auth: auth, SubSvc: sub, Scoring: scoring,
 		Tests: handlers.NewTestHandler(db), Attempts: handlers.NewAttemptHandler(db, scoring, sub),
 		Media: handlers.NewMediaHandler(db), TQ: handlers.NewTeacherQuestionHandler(db),
@@ -129,6 +133,8 @@ func Register(api *gin.RouterGroup, d *Deps) {
 	api.GET("/reference-docs", auth, d.Reference.List)
 	api.GET("/reference-docs/:id", auth, d.Reference.Get)
 	api.GET("/faculty", auth, d.Reference.Faculty)
+	api.GET("/board-papers", auth, d.Boards.StudentBoards)
+	api.GET("/board-papers/subjects/:id", auth, d.Boards.StudentPapers)
 	api.GET("/explore", auth, d.Extras.Explore)
 
 	// ── Custom tests (student; behind the custom_test.enabled flag) ──
@@ -229,6 +235,9 @@ func Register(api *gin.RouterGroup, d *Deps) {
 		teacher.PATCH("/pulse/:id", d.Study.TeacherPulseUpdate)
 		teacher.DELETE("/pulse/:id", d.Study.TeacherPulseDelete)
 		teacher.POST("/pulse/:id/move", d.Study.TeacherPulseMove)
+		teacher.POST("/pulse/import", d.Study.TeacherPulseImport)
+		teacher.POST("/flashcards/import", d.Cards.ImportCards)
+		teacher.PUT("/structure/:kind/:id/expected", d.Curr.SetExpected)
 		teacher.POST("/schema/import", d.Study.AdminSchemaImport)
 		teacher.GET("/schema/topics", d.Study.ManageSchemaList)
 		teacher.POST("/schema/topics", d.Study.ManageSchemaCreate)
@@ -271,6 +280,7 @@ func Register(api *gin.RouterGroup, d *Deps) {
 		teacher.POST("/brain-hacks/:id/submit-for-review", d.Hacks.Submit)
 		teacher.POST("/brain-hacks/:id/publish", d.Hacks.Publish)
 		teacher.DELETE("/brain-hacks/:id", d.Hacks.Delete)
+		teacher.POST("/brain-hacks/:id/move", d.Hacks.Move)
 		teacher.POST("/questions/:id/corrections", d.Corrs.Submit)
 		teacher.GET("/questions/:id/stats", d.Analytics.QuestionStats)
 		teacher.GET("/inventory", d.Analytics.Inventory)
@@ -345,7 +355,21 @@ func Register(api *gin.RouterGroup, d *Deps) {
 		admin.GET("/settings/custom-test", d.AppConfig.GetSettings)
 		admin.PATCH("/settings/custom-test", d.AppConfig.PatchSettings)
 		admin.PATCH("/topics/:id", d.Taxonomy.UpdateTopic)
-		admin.DELETE("/topics/:id", d.Taxonomy.DeleteTopic)
+		admin.DELETE("/topics/:id", d.Curr.DeleteTopic)
+		admin.GET("/structure/:kind/:id/usage", d.Curr.StructureUsage)
+		admin.POST("/structure/move", d.Curr.MoveNode)
+		admin.PUT("/structure/:kind/:id/switches", d.Curr.SetSwitch)
+		admin.POST("/structure/import", d.Curr.ImportStructure)
+		admin.GET("/chapters/:id/contents", d.Curr.ChapterContents)
+		admin.GET("/board-papers/boards", d.Boards.AdminBoards)
+		admin.POST("/board-papers/boards", d.Boards.AdminCreateBoard)
+		admin.PATCH("/board-papers/boards/:id", d.Boards.AdminUpdateBoard)
+		admin.DELETE("/board-papers/boards/:id", d.Boards.AdminDeleteBoard)
+		admin.POST("/board-papers/boards/:id/subjects", d.Boards.AdminCreateSubject)
+		admin.PATCH("/board-papers/subjects/:id", d.Boards.AdminUpdateSubject)
+		admin.DELETE("/board-papers/subjects/:id", d.Boards.AdminDeleteSubject)
+		admin.POST("/board-papers/subjects/:id/papers", d.Boards.AdminAddPapers)
+		admin.POST("/board-papers/move", d.Boards.AdminMove)
 		admin.GET("/tags", d.Taxonomy.AdminListTags)
 		admin.PATCH("/tags/:id", d.Taxonomy.RenameTag)
 		admin.POST("/tags/:id/merge", d.Taxonomy.MergeTag)

@@ -235,15 +235,22 @@ export type AttemptReviewResponse = {
   review: ReviewItem[];
   next_cursor: string | null;
   media: MediaMap;
+  /** First page only: every subject of the attempt (course order) and how many answers were tagged each confidence. */
+  facets?: { subjects: { id: string; name: string }[]; confidence: Partial<Record<Confidence, number>> };
 };
+
+export type ReviewScope = { subject_id?: string; chapter_id?: string; difficulty?: string; confidence?: Confidence[] };
 
 /** GET /api/v1/attempts/:id/review — pass `limit` to paginate (cursor = last position). */
 export function getAttemptReview(
   attemptId: string,
-  opts: { filter?: ReviewFilter; limit?: number; cursor?: string | null; subject_id?: string } = {},
+  opts: { filter?: ReviewFilter; limit?: number; cursor?: string | null } & ReviewScope = {},
 ): Promise<AttemptReviewResponse> {
   return apiFetch<AttemptReviewResponse>(
-    `/attempts/${attemptId}/review${qs({ filter: opts.filter, limit: opts.limit, cursor: opts.cursor ?? undefined, subject_id: opts.subject_id })}`,
+    `/attempts/${attemptId}/review${qs({
+      filter: opts.filter, limit: opts.limit, cursor: opts.cursor ?? undefined, subject_id: opts.subject_id,
+      chapter_id: opts.chapter_id, difficulty: opts.difficulty, confidence: opts.confidence?.length ? opts.confidence.join(',') : undefined,
+    })}`,
     { method: 'GET' },
   ).then((r) => ({ ...r, review: arr(r.review), media: r.media ?? {} }));
 }

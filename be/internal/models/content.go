@@ -154,8 +154,17 @@ type BrainHack struct {
 	CoverMediaID  *uuid.UUID `gorm:"type:uuid" json:"cover_media_id,omitempty"`
 	ReadMinutes   int        `gorm:"not null;default:2" json:"read_minutes"`
 	// Kind is "article" (a text body) or "video" (a short video played from VideoURL).
-	Kind            string        `gorm:"type:text;not null;default:'article';index" json:"kind"`
-	VideoURL        string        `gorm:"type:text;not null;default:''" json:"video_url,omitempty"`
+	Kind     string `gorm:"type:text;not null;default:'article';index" json:"kind"`
+	VideoURL string `gorm:"type:text;not null;default:''" json:"video_url,omitempty"`
+	// VideoFileKey is an uploaded video ("bunny:<guid>"), played in the lecture player; it replaces VideoURL.
+	VideoFileKey string `gorm:"type:text;not null;default:''" json:"video_file_key,omitempty"`
+	// CourseID: Brain Hacks belong to one course.
+	CourseID *uuid.UUID `gorm:"type:uuid;index" json:"course_id,omitempty"`
+	// The article template: an intro line, a key takeaway box and an author line around the body.
+	Intro           string        `gorm:"type:text;not null;default:''" json:"intro"`
+	Takeaway        string        `gorm:"type:text;not null;default:''" json:"takeaway"`
+	AuthorLine      string        `gorm:"type:text;not null;default:''" json:"author_line"`
+	OrderIndex      int           `gorm:"not null;default:0" json:"order_index"`
 	DurationSeconds int           `gorm:"not null;default:0" json:"duration_seconds,omitempty"`
 	AuthorID        uuid.UUID     `gorm:"type:uuid;not null;index" json:"author_id"`
 	Status          ContentStatus `gorm:"type:text;not null;default:'draft';index" json:"status"`
@@ -176,6 +185,7 @@ type FlashcardDeck struct {
 	CourseID             uuid.UUID     `gorm:"type:uuid;not null;index" json:"course_id"`
 	SubjectID            *uuid.UUID    `gorm:"type:uuid" json:"subject_id,omitempty"`
 	ChapterID            *uuid.UUID    `gorm:"type:uuid;index" json:"chapter_id,omitempty"`
+	TopicID              *uuid.UUID    `gorm:"type:uuid" json:"topic_id,omitempty"`
 	AuthorID             uuid.UUID     `gorm:"type:uuid;not null" json:"author_id"`
 	Status               ContentStatus `gorm:"type:text;not null;default:'draft';index" json:"status"`
 	RequiresSubscription bool          `gorm:"not null" json:"requires_subscription"`
@@ -230,6 +240,9 @@ type HomeUpdate struct {
 	MediaID    *uuid.UUID `gorm:"type:uuid" json:"media_id,omitempty"`
 	OrderIndex int        `gorm:"not null;default:0" json:"order_index"`
 	IsActive   bool       `gorm:"not null" json:"is_active"`
+	// YouTubeURL opens the video or live stream when the banner is tapped; LiveAt adds a "Live on" line.
+	YouTubeURL string     `gorm:"column:youtube_url;type:text;not null;default:''" json:"youtube_url,omitempty"`
+	LiveAt     *time.Time `json:"live_at,omitempty"`
 	StartsAt   *time.Time `json:"starts_at,omitempty"`
 	EndsAt     *time.Time `json:"ends_at,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
@@ -245,4 +258,14 @@ type HomeMessage struct {
 	MediaID   *uuid.UUID `gorm:"type:uuid" json:"media_id,omitempty"`
 	IsActive  bool       `gorm:"not null" json:"is_active"`
 	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// VideoTimestamp is one chapter mark of a lecture: a time and a label.
+type VideoTimestamp struct {
+	ID            uuid.UUID `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
+	ContentItemID uuid.UUID `gorm:"type:uuid;not null;index" json:"content_item_id"`
+	Seconds       int       `gorm:"not null" json:"seconds"`
+	Label         string    `gorm:"type:text;not null" json:"label"`
+	Position      int       `gorm:"not null;default:0" json:"position"`
+	CreatedAt     time.Time `json:"created_at"`
 }

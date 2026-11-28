@@ -5,7 +5,8 @@
 
 export type ItemType = 'Test' | 'Video' | 'Document' | 'Brain Hack' | 'Deck';
 export type ItemStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'published';
-export type Segment = 'tests' | 'lessons' | 'hacks' | 'decks';
+/** 'qbank' and 'series' split tests by module (CR-004 section 18); 'tests' is every test. */
+export type Segment = 'tests' | 'qbank' | 'series' | 'lessons' | 'hacks' | 'decks';
 
 export type TeacherItem = {
   id: string;
@@ -17,6 +18,9 @@ export type TeacherItem = {
   /** ISO time used to order "recent"; falls back through reviewed → created. */
   at?: string;
   rejectionReason?: string;
+  /** Tests only: qbank, test_series, practice… */
+  module?: string;
+  courseId?: string;
 };
 
 export const SEGMENT_OF: Record<ItemType, Segment> = {
@@ -44,7 +48,7 @@ export function normalizeStatus(raw: string | undefined): ItemStatus {
 
 const rating = (avg?: number, count?: number) => (count && count > 0 ? { avg: avg ?? 0, count } : undefined);
 
-type Loose = { id: string; title: string; status?: string; rating_avg?: number; rating_count?: number; created_at?: string; updated_at?: string; reviewed_at?: string; rejection_reason?: string };
+type Loose = { id: string; title: string; course_id?: string; status?: string; rating_avg?: number; rating_count?: number; created_at?: string; updated_at?: string; reviewed_at?: string; rejection_reason?: string };
 
 export function buildItems(src: {
   tests?: (Loose & { chapter?: { name?: string }; module_type?: string })[];
@@ -55,16 +59,16 @@ export function buildItems(src: {
   const at = (x: Loose) => x.updated_at ?? x.reviewed_at ?? x.created_at;
   const out: TeacherItem[] = [];
   for (const t of src.tests ?? []) {
-    out.push({ id: t.id, title: t.title, breadcrumb: t.chapter?.name ?? 'Test', type: 'Test', status: normalizeStatus(t.status), rating: rating(t.rating_avg, t.rating_count), at: at(t), rejectionReason: t.rejection_reason });
+    out.push({ id: t.id, title: t.title, breadcrumb: t.chapter?.name ?? 'Test', type: 'Test', status: normalizeStatus(t.status), rating: rating(t.rating_avg, t.rating_count), at: at(t), rejectionReason: t.rejection_reason, module: t.module_type, courseId: t.course_id });
   }
   for (const c of src.content ?? []) {
-    out.push({ id: c.id, title: c.title, breadcrumb: c.chapter?.name ?? (c.content_type === 'video' ? 'Video' : 'Notes'), type: c.content_type === 'video' ? 'Video' : 'Document', status: normalizeStatus(c.status), rating: rating(c.rating_avg, c.rating_count), at: at(c), rejectionReason: c.rejection_reason });
+    out.push({ id: c.id, title: c.title, breadcrumb: c.chapter?.name ?? (c.content_type === 'video' ? 'Video' : 'Notes'), type: c.content_type === 'video' ? 'Video' : 'Document', status: normalizeStatus(c.status), rating: rating(c.rating_avg, c.rating_count), at: at(c), rejectionReason: c.rejection_reason, courseId: c.course_id });
   }
   for (const h of src.hacks ?? []) {
-    out.push({ id: h.id, title: h.title, breadcrumb: `Brain Hack${h.category ? ` · ${h.category}` : ''}`, type: 'Brain Hack', status: normalizeStatus(h.status), rating: rating(h.rating_avg, h.rating_count), at: at(h), rejectionReason: h.rejection_reason });
+    out.push({ id: h.id, title: h.title, breadcrumb: `Brain Hack${h.category ? ` · ${h.category}` : ''}`, type: 'Brain Hack', status: normalizeStatus(h.status), rating: rating(h.rating_avg, h.rating_count), at: at(h), rejectionReason: h.rejection_reason, courseId: h.course_id });
   }
   for (const d of src.decks ?? []) {
-    out.push({ id: d.id, title: d.title, breadcrumb: `${d.card_count ?? 0} card${d.card_count === 1 ? '' : 's'}`, type: 'Deck', status: normalizeStatus(d.status), rating: rating(d.rating_avg, d.rating_count), at: at(d), rejectionReason: d.rejection_reason });
+    out.push({ id: d.id, title: d.title, breadcrumb: `${d.card_count ?? 0} card${d.card_count === 1 ? '' : 's'}`, type: 'Deck', status: normalizeStatus(d.status), rating: rating(d.rating_avg, d.rating_count), at: at(d), rejectionReason: d.rejection_reason, courseId: d.course_id });
   }
   return out;
 }
@@ -78,9 +82,17 @@ export function statusCounts(items: TeacherItem[]): Record<ItemStatus, number> {
 /** Newest first. Items without a date sort last. */
 export const byRecent = (a: TeacherItem, b: TeacherItem) => (b.at ?? '').localeCompare(a.at ?? '');
 
-export function filterItems(items: TeacherItem[], opts: { segment: Segment; status: ItemStatus | 'all'; query: string }): TeacherItem[] {
+const inSegment = (i: TeacherItem, seg: Segment) => {
+  if (seg === 'qbank') return i.type === 'Test' && i.module === 'qbank';
+  if (seg === 'series') return i.type === 'Test' && i.module !== 'qbank';
+  return SEGMENT_OF[i.type] === seg;
+};
+
+/** `courseId` keeps only that course's items (the working course); items without a course always show. */
+export function filterItems(items: TeacherItem[], opts: { segment: Segment; status: ItemStatus | 'all'; query: string; courseId?: string | null }): TeacherItem[] {
   const q = opts.query.trim().toLowerCase();
   return items
-    .filter((i) => SEGMENT_OF[i.type] === opts.segment && (opts.status === 'all' || i.status === opts.status) && (!q || i.title.toLowerCase().includes(q)))
+    .filter((i) => inSegment(i, opts.segment) && (opts.status === 'all' || i.status === opts.status) && (!q || i.title.toLowerCase().includes(q))
+      && (!opts.courseId || !i.courseId || i.courseId === opts.courseId))
     .sort(byRecent);
 }

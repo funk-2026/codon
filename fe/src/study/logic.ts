@@ -1,30 +1,31 @@
 import type { SchemaChapter, SchemaOverview, SchemaStatus, SchemaSubject, SchemaTopic } from '@/src/api/study';
 
-/** Pulse and Flashcards open to All / Physics / Chemistry / Biology. Everything else uses Biology / Chemistry / Physics. */
-export const LOCAL_SUBJECTS = ['All', 'Physics', 'Chemistry', 'Biology'] as const;
-export type LocalSubject = (typeof LOCAL_SUBJECTS)[number];
+/**
+ * Pulse and Flashcards open to "All" plus the subjects created for the course, in Course Structure order (CR-004
+ * sections 7 and 21). A subject that was never created never appears.
+ */
+export const ALL = 'All';
+export type SubjectFilter = string; // 'All' or a subject name
 
-export type ChapterItem = { chapter_id: string; chapter_name: string; chapter_order: number; subject_name: string };
+export type ChapterItem = { chapter_id: string; chapter_name: string; chapter_order: number; subject_name: string; subject_order?: number; topic_order?: number };
 export type ChapterGroup<T> = { id: string; name: string; subject: string; items: T[] };
 
-/** Groups rows under their chapter in syllabus order. A subject filter of "All" keeps every subject; subjects then appear in the local order. */
-export function groupByChapter<T extends ChapterItem>(items: T[], subject: LocalSubject, chapterIds: string[] = []): ChapterGroup<T>[] {
-  const rank = (s: string) => {
-    const i = LOCAL_SUBJECTS.indexOf(s as LocalSubject);
-    return i < 0 ? 99 : i;
-  };
-  const keep = items.filter((i) => (subject === 'All' || i.subject_name === subject) && (chapterIds.length === 0 || chapterIds.includes(i.chapter_id)));
-  const m = new Map<string, ChapterGroup<T> & { order: number }>();
+/** Groups rows under their chapter in Course Structure order: subject, then chapter; rows keep their topic order. */
+export function groupByChapter<T extends ChapterItem>(items: T[], subject: SubjectFilter, chapterIds: string[] = []): ChapterGroup<T>[] {
+  const keep = items.filter((i) => (subject === ALL || i.subject_name === subject) && (chapterIds.length === 0 || chapterIds.includes(i.chapter_id)));
+  const m = new Map<string, ChapterGroup<T> & { order: number; sOrder: number }>();
   for (const it of keep) {
-    const g = m.get(it.chapter_id) ?? { id: it.chapter_id, name: it.chapter_name, subject: it.subject_name, items: [], order: it.chapter_order };
+    const g = m.get(it.chapter_id) ?? { id: it.chapter_id, name: it.chapter_name, subject: it.subject_name, items: [], order: it.chapter_order, sOrder: it.subject_order ?? 0 };
     g.items.push(it);
     m.set(it.chapter_id, g);
   }
-  return [...m.values()].sort((a, b) => rank(a.subject) - rank(b.subject) || a.order - b.order || a.name.localeCompare(b.name)).map(({ order: _o, ...g }) => g);
+  return [...m.values()]
+    .sort((a, b) => a.sOrder - b.sOrder || a.subject.localeCompare(b.subject) || a.order - b.order || a.name.localeCompare(b.name))
+    .map(({ order: _o, sOrder: _s, ...g }) => ({ ...g, items: [...g.items].sort((x, y) => (x.topic_order ?? 0) - (y.topic_order ?? 0)) }));
 }
 
 /** Counts per subject for the landing rows. */
-export const countBySubject = (items: ChapterItem[], subject: LocalSubject) => items.filter((i) => subject === 'All' || i.subject_name === subject).length;
+export const countBySubject = (items: ChapterItem[], subject: SubjectFilter) => items.filter((i) => subject === ALL || i.subject_name === subject).length;
 
 /** What the search box looks for: the item title or its chapter. */
 export const searchMatch = (title: string, chapter: string, q: string) => {

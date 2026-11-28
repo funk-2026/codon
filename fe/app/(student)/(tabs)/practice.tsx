@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import Animated from 'react-native-reanimated';
-import { CollapsingHeader, SearchBar, SegmentedControl, useCollapsingHeader } from '@/src/components';
+import { CollapsingHeader, SegmentedControl, useCollapsingHeader } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { QBankPanel } from '@/src/qbank/QBankPanel';
-import { QBankSearchSheet } from '@/src/qbank/QBankSearchSheet';
 import { CustomTestsPanel } from '@/src/screens/CustomTestsPanel';
 import { useFlag } from '@/src/config/AppConfigContext';
 import { TabHeaderActions } from '@/src/components/TabHeaderActions';
@@ -21,7 +20,6 @@ export default function PracticeHubRoute() {
   const params = useLocalSearchParams<{ kind?: string }>();
   const customOn = useFlag('custom_test.enabled');
   const [segment, setSegment] = useState<Segment>(params.kind === 'custom' ? 'custom' : 'qbank');
-  const [searchOpen, setSearchOpen] = useState(false);
 
   return (
     <View style={[styles.container, { backgroundColor: color('bg/canvas') }]}>
@@ -51,14 +49,10 @@ export default function PracticeHubRoute() {
         {segment === 'custom' && customOn ? (
           <CustomTestsPanel />
         ) : (
-          <>
-            <SearchBar placeholder="Search subjects and chapters" onPress={() => setSearchOpen(true)} />
-            <QBankPanel />
-          </>
+          <QBankPanel />
         )}
       </Animated.ScrollView>
       <RefreshPill visible={pull.refreshing} top={header.maxHeight} />
-      <QBankSearchSheet visible={searchOpen} onClose={() => setSearchOpen(false)} />
     </View>
   );
 }

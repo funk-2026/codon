@@ -738,6 +738,158 @@
    ],
    "plain": "x",
    "refs": []
+  },
+  {
+   "name": "underline",
+   "format": "rich_v1",
+   "input": "a __b__ c",
+   "ast": [
+    {
+     "type": "paragraph",
+     "children": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "text": "b",
+       "underline": true
+      },
+      {
+       "type": "text",
+       "text": " c"
+      }
+     ]
+    }
+   ],
+   "plain": "a b c",
+   "refs": []
+  },
+  {
+   "name": "bold_underline",
+   "format": "rich_v1",
+   "input": "**__key__** term",
+   "ast": [
+    {
+     "type": "paragraph",
+     "children": [
+      {
+       "type": "text",
+       "text": "key",
+       "bold": true,
+       "underline": true
+      },
+      {
+       "type": "text",
+       "text": " term"
+      }
+     ]
+    }
+   ],
+   "plain": "key term",
+   "refs": []
+  },
+  {
+   "name": "unclosed_underline_is_literal",
+   "format": "rich_v1",
+   "input": "snake__case",
+   "ast": [
+    {
+     "type": "paragraph",
+     "children": [
+      {
+       "type": "text",
+       "text": "snake__case"
+      }
+     ]
+    }
+   ],
+   "plain": "snake__case",
+   "refs": []
+  },
+  {
+   "name": "headings",
+   "format": "rich_v1",
+   "input": "# Heart\n## Chambers\nFour **chambers**.",
+   "ast": [
+    {
+     "type": "heading",
+     "level": 1,
+     "children": [
+      {
+       "type": "text",
+       "text": "Heart"
+      }
+     ]
+    },
+    {
+     "type": "heading",
+     "level": 2,
+     "children": [
+      {
+       "type": "text",
+       "text": "Chambers"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "children": [
+      {
+       "type": "text",
+       "text": "Four "
+      },
+      {
+       "type": "text",
+       "text": "chambers",
+       "bold": true
+      },
+      {
+       "type": "text",
+       "text": "."
+      }
+     ]
+    }
+   ],
+   "plain": "Heart\nChambers\nFour chambers.",
+   "refs": []
+  },
+  {
+   "name": "hash_without_space_is_text",
+   "format": "rich_v1",
+   "input": "#1 rank",
+   "ast": [
+    {
+     "type": "paragraph",
+     "children": [
+      {
+       "type": "text",
+       "text": "#1 rank"
+      }
+     ]
+    }
+   ],
+   "plain": "#1 rank",
+   "refs": []
+  },
+  {
+   "name": "three_hashes_is_text",
+   "format": "rich_v1",
+   "input": "### deep",
+   "ast": [
+    {
+     "type": "paragraph",
+     "children": [
+      {
+       "type": "text",
+       "text": "### deep"
+      }
+     ]
+    }
+   ],
+   "plain": "### deep",
+   "refs": []
   }
  ]
 }

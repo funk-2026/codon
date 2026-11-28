@@ -13,6 +13,7 @@ import { applySchemaFilter, EMPTY_FILTER, filterActive, filterSummary, flattenSc
 import { useSchema, useSchemaSort } from '@/src/study/useSchema';
 import { TopicRow } from '@/src/study/TopicRow';
 import { StatusBar } from '@/src/study/StatusBar';
+import { Expected } from '@/src/study/Expected';
 
 /** Schema home: topic order (syllabus order or most asked) and Filter live here only. Subjects with progress; with a filter on, the topic-level result. */
 export default function SchemaRoute() {
@@ -103,7 +104,7 @@ export default function SchemaRoute() {
             return (
               <Pressable key={s.id} onPress={() => router.push({ pathname: ROUTES.student.schemaSubject, params: { id: s.id } })} accessibilityRole="button" accessibilityLabel={`${s.name}, ${p.total} topics, ${progressText(p)}`} style={({ pressed }) => [{ backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.md, gap: 6, opacity: pressed ? 0.94 : 1 }, shadow()]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <Text style={[type['type/h3'], { color: color('text/primary'), flex: 1 }]}>{s.name}</Text>
+                  <Text style={[type['type/h3'], { color: color('text/primary'), flex: 1 }]}>{s.name}<Expected value={s.expected} size="title" /></Text>
                   <CaretRight size={18} color={color('text/tertiary')} />
                 </View>
                 <StatusBar counts={subjectStatusCounts(s)} />

@@ -196,7 +196,7 @@ export default function ContentPreviewDetailRoute() {
             shadow(),
           ]}
         >
-          <StatusBadge status="pending" label={itemType === 'test' ? 'Test' : itemType === 'Brain Hacks' ? 'Brain Hack' : itemType === 'Decks' ? 'Flashcard deck' : itemType} />
+          <StatusBadge status="pending" label={itemType === 'test' ? 'Test' : itemType === 'Brain Hacks' ? 'Brain Hack' : itemType === 'Decks' ? 'Flashcard' : itemType} />
           <Text style={[type['type/h2'], { color: color('text/primary'), marginTop: space.sm }]}>{title}</Text>
           {breadcrumb ? (
             <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: 2 }]}>{breadcrumb}</Text>

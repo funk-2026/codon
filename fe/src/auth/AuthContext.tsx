@@ -92,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: profile.role,
         name: profile.name,
         selected_course_id: profile.selected_course_id,
+        teacher_course_id: profile.teacher_course_id ?? null,
         kyc_status: profile.kyc_status,
       };
       await saveSession(state.token, updatedUser);

@@ -116,6 +116,14 @@ func Exposed(ctx context.Context, db *gorm.DB, userID uuid.UUID, typ string, id 
 	db.WithContext(ctx).Table("attempt_answers aa").
 		Joins("JOIN student_attempts sa ON sa.id = aa.attempt_id").
 		Where("sa.user_id = ? AND aa.question_id = ?", userID, id).Count(&n)
+	if n > 0 {
+		return true
+	}
+	// Seen but not answered yet: the question is in a test the student has an attempt on (e.g. reporting a question
+	// in a Grand Test before choosing an option).
+	db.WithContext(ctx).Table("test_questions tq").
+		Joins("JOIN student_attempts sa ON sa.test_id = tq.test_id").
+		Where("sa.user_id = ? AND tq.question_id = ?", userID, id).Count(&n)
 	return n > 0
 }
 

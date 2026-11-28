@@ -93,27 +93,27 @@ func TemplateSpec(version int) []TemplateColumn {
 		{"option_a", true, "Option A", nil, "Nucleus"}, {"option_b", true, "Option B", nil, "Mitochondria"},
 		{"option_c", true, "Option C", nil, "Ribosome"}, {"option_d", true, "Option D", nil, "Golgi body"},
 		{"correct_option", true, "Correct option", []string{"A", "B", "C", "D"}, "B"},
-		{"explanation", false, "Shown after the test", nil, "Mitochondria make ATP."},
+		{"explanation", version >= 2, "Shown after the answer", nil, "Mitochondria make ATP."},
 	}
 	if version < 2 {
 		return v1
 	}
 	return append(v1, []TemplateColumn{
-		{"subject", false, "Subject name or id (defaults to the test's)", nil, "Biology"},
-		{"chapter", false, "Chapter name or id (defaults to the test's)", nil, "Cell Structure"},
+		{"subject", true, "Subject name, as in Course Structure", nil, "Biology"},
+		{"chapter", true, "Chapter name, as in Course Structure", nil, "Cell Structure"},
 		{"topic", false, "Topic name within the chapter", nil, "Organelles"},
-		{"difficulty", false, "Required to submit a Q Bank/Practice test for review", []string{"easy", "medium", "hard"}, "medium"},
+		{"difficulty", true, "easy, medium or hard (any capitals)", []string{"easy", "medium", "hard"}, "medium"},
 		{"ncert_class", false, "NCERT class 1-12", nil, "11"}, {"ncert_page", false, "NCERT page number", nil, "132"},
 		{"tags", false, "Pipe-separated tags", nil, "cell|organelle"},
-		{"source_type", false, "Where the question comes from", []string{"qbank", "practice", "test_series", "pyq", "other"}, "pyq"},
+		{"source_type", true, "Where the question comes from", []string{"qbank", "practice", "test_series", "pyq", "other"}, "pyq"},
 		{"source_year", false, "Year, for previous-year questions", nil, "2021"},
-		{"custom_eligible", false, "Allow use in students' custom tests", []string{"true", "false"}, "true"},
+		{"custom_eligible", true, "Allow use in students' custom tests", []string{"true", "false"}, "true"},
 		{"question_image", false, "Image file name (from the ZIP or your media library) shown under the stem", nil, "cell.png"},
 		{"option_a_image", false, "Image for option A", nil, ""}, {"option_b_image", false, "Image for option B", nil, ""},
 		{"option_c_image", false, "Image for option C", nil, ""}, {"option_d_image", false, "Image for option D", nil, ""},
 		{"explanation_image", false, "Image shown in the explanation", nil, ""},
 		{"question_image_alt", false, "Alt text for the stem image (recommended)", nil, "Cross-section of a cell"},
-		{"question_id", false, "Update mode only: the question to update", nil, ""},
+		{"question_id", true, "Your own question code, unique in the course (e.g. NEETSS1390). Uploading the same code again updates that question.", nil, "NEETSS1390"},
 	}...)
 }
 
@@ -140,15 +140,21 @@ func (s *CSVImportService) HandleCSVImport(ctx context.Context, payload string) 
 		return fmt.Errorf("batch not found: %w", err)
 	}
 	if storage.Store == nil {
-		return fmt.Errorf("storage not configured — cannot download %s", batch.FileKey)
+		err := fmt.Errorf("storage not configured — cannot download %s", batch.FileKey)
+		s.failBatch(ctx, &batch, err)
+		return nil // recorded on the batch; retrying without storage won't help
 	}
 	if err := s.Run(ctx, &batch); err != nil {
-		now := time.Now()
-		s.DB.WithContext(ctx).Model(&batch).Updates(map[string]interface{}{"status": models.ImportFailed, "completed_at": now})
-		s.logRowError(ctx, batch.ID, 0, "", "", "error", CodeParse, err.Error(), nil)
+		s.failBatch(ctx, &batch, err)
 		return nil // reported on the batch; retrying a broken file won't help
 	}
 	return nil
+}
+
+func (s *CSVImportService) failBatch(ctx context.Context, batch *models.CSVImportBatch, cause error) {
+	now := time.Now()
+	s.DB.WithContext(ctx).Model(batch).Updates(map[string]interface{}{"status": models.ImportFailed, "completed_at": now})
+	s.logRowError(ctx, batch.ID, 0, "", "", "error", CodeParse, cause.Error(), nil)
 }
 
 // Run executes an import batch (validate / commit / update).
@@ -230,7 +236,7 @@ func (s *CSVImportService) Run(ctx context.Context, batch *models.CSVImportBatch
 	sumry := importSummary{ByCode: map[string]int{}, TemplateVersion: version}
 	maxRows := settings.Int("import.max_rows")
 	env := &importEnv{s: s, ctx: ctx, batch: batch, test: &test, teacher: &teacher, col: col, images: images,
-		version: version, usedImages: map[string]bool{}, seenHash: map[string]int{}, sum: &sumry, imgCache: map[string]imageResult{}}
+		version: version, usedImages: map[string]bool{}, seenHash: map[string]int{}, seenCode: map[string]int{}, sum: &sumry, imgCache: map[string]imageResult{}}
 	env.loadCourseTaxonomy()
 
 	rowNum := 1
@@ -378,6 +384,7 @@ type importEnv struct {
 	version    int
 	usedImages map[string]bool
 	seenHash   map[string]int
+	seenCode   map[string]int
 	sum        *importSummary
 	imgCache   map[string]imageResult
 
@@ -629,7 +636,57 @@ func (e *importEnv) metadata(rowNum int, row []string) (QuestionInput, bool) {
 	return in, ok
 }
 
+// compulsoryV2 are the columns every row of a template v2 file must fill (PM, CR-004 section 17).
+var compulsoryV2 = []string{"question_text", "option_a", "option_b", "option_c", "option_d", "correct_option", "explanation",
+	"subject", "chapter", "difficulty", "source_type", "custom_eligible", "question_id"}
+
+// missingCompulsory reports each empty compulsory cell as "<column> is missing" on its row.
+func (e *importEnv) missingCompulsory(rowNum int, row []string) bool {
+	if e.version < 2 {
+		return false
+	}
+	missing := false
+	for _, f := range compulsoryV2 {
+		if strings.TrimSpace(e.get(row, f)) == "" {
+			// an image may stand in for empty text of the stem, an option or the explanation
+			if img, ok := map[string]string{"question_text": "question_image", "option_a": "option_a_image", "option_b": "option_b_image",
+				"option_c": "option_c_image", "option_d": "option_d_image", "explanation": "explanation_image"}[f]; ok && e.get(row, img) != "" {
+				continue
+			}
+			e.fail(rowNum, f, CodeMissingField, f+" is missing", row)
+			missing = true
+		}
+	}
+	return missing
+}
+
+// existingByCode finds a question of this course with the same question_id code.
+func (e *importEnv) existingByCode(code string) (*models.Question, *models.Test) {
+	var q models.Question
+	err := e.s.DB.WithContext(e.ctx).Raw(`SELECT q.* FROM questions q JOIN tests t ON t.id = q.test_id
+		WHERE lower(q.external_id) = lower(?) AND t.course_id = ? ORDER BY q.created_at LIMIT 1`, code, e.test.CourseID).Scan(&q).Error
+	if err != nil || q.ID == uuid.Nil {
+		return nil, nil
+	}
+	var t models.Test
+	if e.s.DB.WithContext(e.ctx).First(&t, "id = ?", q.TestID).Error != nil {
+		return nil, nil
+	}
+	return &q, &t
+}
+
 func (e *importEnv) createRow(rowNum int, row []string) {
+	if e.missingCompulsory(rowNum, row) {
+		return
+	}
+	code := strings.TrimSpace(e.get(row, "question_id"))
+	if code != "" {
+		if first, dup := e.seenCode[strings.ToLower(code)]; dup {
+			e.fail(rowNum, "question_id", CodeDuplicateInFile, fmt.Sprintf("question_id %s is also on row %d", code, first), row)
+			return
+		}
+		e.seenCode[strings.ToLower(code)] = rowNum
+	}
 	stem, expl := e.get(row, "question_text"), e.get(row, "explanation")
 	opts := [4]string{e.get(row, "option_a"), e.get(row, "option_b"), e.get(row, "option_c"), e.get(row, "option_d")}
 	correct := strings.ToUpper(e.get(row, "correct_option"))
@@ -681,6 +738,30 @@ func (e *importEnv) createRow(rowNum int, row []string) {
 		md.QuestionText, md.OptionA, md.OptionB, md.OptionC, md.OptionD = in.QuestionText, in.OptionA, in.OptionB, in.OptionC, in.OptionD
 		md.CorrectOption, md.ContentFormat, md.Explanation = in.CorrectOption, in.ContentFormat, in.Explanation
 		in = md
+	}
+
+	if code != "" {
+		in.ExternalID = &code
+		if q, qt := e.existingByCode(code); q != nil {
+			// The same code again updates that question instead of adding a copy.
+			switch {
+			case qt.ID != e.test.ID:
+				e.fail(rowNum, "question_id", CodeDuplicateInFile, fmt.Sprintf("question_id %s is already used in “%s”", code, qt.Title), row)
+			case qt.Status != models.StatusDraft && qt.Status != models.StatusRejected:
+				e.fail(rowNum, "question_id", CodeContentLocked, fmt.Sprintf("question_id %s is in a live test; change it with a correction", code), row)
+			case e.batch.Mode == ImportModeValidate:
+				e.warn(rowNum, "question_id", CodePossibleDuplicate, fmt.Sprintf("question_id %s exists and will be updated", code), row)
+				e.sum.OK++
+			default:
+				in.ExternalID = nil // the code stays as first written
+				if _, err := e.s.QS.Update(e.ctx, e.teacher, q, qt, in); err != nil {
+					e.fail(rowNum, "", CodeInvalidContent, err.Error(), row)
+					return
+				}
+				e.sum.OK++
+			}
+			return
+		}
 	}
 
 	// Duplicate detection (in file + against the pool).

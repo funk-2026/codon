@@ -1,11 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/src/auth/AuthContext';
+import { useCourses } from '@/src/queries/curriculum';
+import { formatDate } from '@/src/format/date';
 import { track } from '@/src/analytics/track';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { CheckCircle, Shield, WarningCircle } from 'phosphor-react-native';
-import { EmptyState, PrimaryButton, SkeletonBlock, TextButton, ScreenHeader, Screen } from '@/src/components';
+import { EmptyState, PrimaryButton, SelectField, SkeletonBlock, TextButton, ScreenHeader, Screen } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { usePlans, type Plan } from '@/src/queries/subscriptions';
 import { ROUTES } from '@/src/navigation/routes';
@@ -31,7 +34,13 @@ export default function SubscriptionPlansRoute() {
   const { color, type, space, radius } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const planQuery = usePlans();
+  const auth = useAuth();
+  const courses = (useCourses().data ?? []).filter((c) => c.is_active);
+  // The dropdown starts on the student's own course (CR-004 section 27); switching it changes the list at once.
+  const [picked, setPicked] = useState<string | undefined>();
+  const courseId = picked ?? auth.user?.selected_course_id ?? courses[0]?.id;
+  const courseName = courses.find((c) => c.id === courseId)?.name ?? 'your course';
+  const planQuery = usePlans(courseId);
   useEffect(() => {
     track('subscription.plans_viewed');
   }, []);
@@ -41,11 +50,13 @@ export default function SubscriptionPlansRoute() {
   const kycRequired = planQuery.kycRequired;
   const load = planQuery.refetch;
 
-  const bestValueId = plans.length > 0 ? plans.reduce((best, p) => {
+  const paid = plans.filter((p) => !p.isTrial);
+  const bestValueId = paid.length > 1 ? paid.reduce((best, p) => {
     const costPerDay = p.price / (p.durationMonths * 30);
     const bestCostPerDay = best.price / (best.durationMonths * 30);
     return costPerDay < bestCostPerDay ? p : best;
-  }, plans[0]).id : null;
+  }, paid[0]).id : null;
+  const isOwnCourse = courseId === auth.user?.selected_course_id;
 
   return (
     <Screen>
@@ -56,8 +67,11 @@ export default function SubscriptionPlansRoute() {
           { color: color('text/secondary'), paddingHorizontal: space.md, marginTop: space['2xs'] },
         ]}
       >
-        Full access to NEET UG Test Series, Q Bank, and Video Classes.
+        Full access to {courseName} Test Series, QBank and Video Classes.
       </Text>
+      <View style={{ paddingHorizontal: space.md, marginTop: space.sm }}>
+        <SelectField label="Course" value={courseId} options={courses.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => v && setPicked(v)} />
+      </View>
 
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: space.md, paddingTop: space.xl, paddingBottom: space['3xl'] + insets.bottom }}
@@ -75,9 +89,34 @@ export default function SubscriptionPlansRoute() {
             description="Couldn’t load subscription plans. Check your connection and try again."
             action={<TextButton label="Retry" onPress={load} />}
           />
+        ) : plans.length === 0 ? (
+          <EmptyState icon={<WarningCircle size={32} color={color('text/tertiary')} />} title="No plans yet" description={`Plans for ${courseName} will appear here.`} />
         ) : (
           <View style={{ gap: space.md }}>
             {plans.map((p, i) => {
+              if (p.isTrial) {
+                const state = p.current ? 'active' : isOwnCourse ? 'ended' : 'later';
+                return (
+                  <Stagger key={p.id} delayMs={i * 80}>
+                    <View style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.lg, borderWidth: 2, borderColor: state === 'active' ? color('semantic/success') : color('border/subtle'), gap: space.xs }, shadow()]}>
+                      <View style={styles.priceRow}>
+                        <Text style={[type['type/h2'], { color: color('text/primary'), flex: 1 }]}>{p.name}</Text>
+                        <View style={{ backgroundColor: state === 'active' ? color('semantic/success') : color('bg/sunken'), borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 3 }}>
+                          <Text style={[type['type/overline'], { color: state === 'active' ? color('text/inverse') : color('text/secondary') }]}>{state === 'active' ? 'ACTIVE' : state === 'ended' ? 'ENDED' : 'FREE'}</Text>
+                        </View>
+                      </View>
+                      <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>
+                        {state === 'active' && p.endsOn ? `Ends on ${formatDate(p.endsOn)}` : state === 'ended' ? 'Your free days for this course are over. Choose a plan below to continue.' : `Starts by itself when you switch to ${courseName}.`}
+                      </Text>
+                      {state === 'active' ? (
+                        <View style={[styles.currentTag, { borderRadius: radius.pill, borderColor: color('border/strong'), marginTop: space.sm, paddingVertical: space.sm }]}>
+                          <Text style={[type['type/body-m-medium'], { color: color('text/secondary') }]}>Current Plan</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </Stagger>
+                );
+              }
               const bestValue = p.id === bestValueId;
               return (
                 <Stagger key={p.id} delayMs={i * 80}>
@@ -135,7 +174,7 @@ export default function SubscriptionPlansRoute() {
                       </View>
                     ) : (
                       <PrimaryButton
-                        label="Choose Plan"
+                        label="Choose plan"
                         onPress={() =>
                           router.push({ pathname: ROUTES.student.checkout, params: { planId: p.id } })
                         }

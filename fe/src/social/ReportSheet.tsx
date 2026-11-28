@@ -16,7 +16,8 @@ export type ReportSheetProps = {
   onReported?: () => void;
 };
 
-const MAX_NOTE = 500;
+// Matches the server's limit, so a long note never fails silently.
+const MAX_NOTE = 300;
 
 /**
  * "Report this question" (FE-3.2). Reasons are server-driven (/app-config). A

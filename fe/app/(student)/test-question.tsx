@@ -420,7 +420,7 @@ export default function TestQuestionRoute() {
               </Pressable>
             </View>
 
-            <View style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.lg }, shadow()]}>
+            <View style={{ paddingVertical: space.xs }}>
               <Text style={[type['type/overline'], { color: color('text/tertiary'), marginBottom: space['2xs'] }]}>QUESTION {current + 1}</Text>
               {q.section ? <Text style={[type['type/overline'], { color: color('accent/default'), marginBottom: space.xs }]}>{q.section.toUpperCase()}</Text> : null}
             <RichContent value={q.question_text} format={q.content_format} media={media} variant="stem" />
@@ -479,7 +479,7 @@ export default function TestQuestionRoute() {
             ) : null}
 
             {reveal ? (
-              <View style={{ marginTop: space.lg, backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.md, gap: space.xs, borderWidth: 1, borderColor: color('border/subtle') }}>
+              <View style={{ marginTop: space.lg, paddingTop: space.md, gap: space.xs, borderTopWidth: 0.5, borderTopColor: color('border/subtle') }}>
                 <Text style={[type['type/body-m-medium'], { color: reveal.is_correct ? color('semantic/success') : color('semantic/danger') }]}>
                   {reveal.is_correct ? 'Correct' : `Incorrect — the answer is ${reveal.correct_option}`}
                 </Text>
@@ -524,39 +524,33 @@ export default function TestQuestionRoute() {
 
           {/* Palette */}
           <BottomSheet visible={paletteOpen} onClose={() => setPaletteOpen(false)} title="Question Palette">
-            <View style={[styles.legendRow, { gap: space.md, flexWrap: 'wrap' }]}>
-              {isExam ? <LegendDot label="Not visited" bg={color('bg/sunken')} border={color('border/strong')} /> : null}
-              <LegendDot label="Answered" bg={color('accent/default')} border={color('accent/default')} />
-              <LegendDot label="Not answered" bg={isExam ? color('semantic/danger-tint') : color('bg/sunken')} border={isExam ? color('semantic/danger') : color('border/strong')} />
-              <LegendDot label="Marked" bg="transparent" border={color('semantic/warning')} />
-              {isExam ? <LegendDot label="Answered and marked" bg={color('accent/default')} border={color('semantic/warning')} /> : null}
+            <View style={[styles.legendRow, { gap: space.md, rowGap: space.xs, flexWrap: 'wrap' }]}>
+              <LegendSwatch label="Answered" kind="answered" />
+              <LegendSwatch label="Not answered" kind={isExam ? 'not_answered' : 'not_visited'} />
+              {isExam ? <LegendSwatch label="Not visited" kind="not_visited" /> : null}
+              <LegendSwatch label="Marked for review" kind="marked" />
+              <LegendSwatch label="Answered and marked" kind="answered_marked" />
             </View>
             <Text style={[type['type/caption'], { color: color('text/secondary'), marginTop: space.xs }]}>
               {counts.answered} answered · {counts.unanswered} not answered · {counts.marked} marked
             </Text>
-            <View style={[styles.paletteGrid, { marginTop: space.md, gap: space.sm }]}>
+            <View style={[styles.paletteGrid, { marginTop: space.md, gap: space.sm, paddingTop: 6, paddingRight: 6 }]}>
               {ids.map((qid, i) => {
                 const st = paletteStatus(answers[qid]);
                 const answered = st === 'answered' || st === 'answered_marked';
                 const marked = st === 'marked' || st === 'answered_marked';
                 const isCurrent = i === current;
                 const ps = stateOf(qid, i);
-                const redNo = isExam && ps === 'not_answered';
+                const kind: CellKind = answered && marked ? 'answered_marked' : marked ? 'marked' : answered ? 'answered' : isExam && ps === 'not_answered' ? 'not_answered' : 'not_visited';
                 return (
-                  <Pressable
+                  <PaletteCell
                     key={qid}
+                    n={i + 1}
+                    kind={kind}
+                    current={isCurrent}
                     onPress={() => { setPaletteOpen(false); go(i); }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Question ${i + 1}, ${answered ? 'answered' : 'not answered'}${marked ? ', marked for review' : ''}${isCurrent ? ', current' : ''}`}
-                    style={{
-                      width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
-                      backgroundColor: answered ? color('accent/default') : redNo ? color('semantic/danger-tint') : color('bg/sunken'),
-                      borderWidth: isCurrent || marked ? 2 : 1,
-                      borderColor: marked ? color('semantic/warning') : isCurrent ? color('text/primary') : redNo ? color('semantic/danger') : color('border/strong'),
-                    }}
-                  >
-                    <Text style={[type['type/body-m-medium'], { color: answered ? color('accent/on-accent') : color('text/secondary') }]}>{i + 1}</Text>
-                  </Pressable>
+                    label={`Question ${i + 1}, ${answered ? 'answered' : 'not answered'}${marked ? ', marked for review' : ''}${isCurrent ? ', current' : ''}`}
+                  />
                 );
               })}
             </View>
@@ -659,11 +653,53 @@ export default function TestQuestionRoute() {
   );
 }
 
-function LegendDot({ label, bg, border }: { label: string; bg: string; border: string }) {
-  const { color, type } = useTheme();
+type CellKind = 'answered' | 'not_answered' | 'not_visited' | 'marked' | 'answered_marked';
+
+/** One look per palette state (CR additions G6): Marked for review is a solid amber tile, never just an outline. */
+function useCellStyle(kind: CellKind) {
+  const { color } = useTheme();
+  switch (kind) {
+    case 'answered': return { bg: color('accent/default'), border: color('accent/default'), ink: color('accent/on-accent') };
+    case 'answered_marked': return { bg: color('accent/default'), border: color('accent/default'), ink: color('accent/on-accent') };
+    case 'marked': return { bg: color('semantic/warning'), border: color('semantic/warning'), ink: '#FFFFFF' };
+    case 'not_answered': return { bg: color('semantic/danger-tint'), border: color('semantic/danger'), ink: color('semantic/danger') };
+    default: return { bg: color('bg/sunken'), border: color('border/strong'), ink: color('text/secondary') };
+  }
+}
+
+function FlagBadge({ size }: { size: number }) {
+  const { color } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: bg, borderWidth: 2, borderColor: border }} />
+    <View style={{ position: 'absolute', top: -5, right: -5, width: size, height: size, borderRadius: size / 2, backgroundColor: color('semantic/warning'), borderWidth: 2, borderColor: color('bg/surface'), alignItems: 'center', justifyContent: 'center' }}>
+      <FlagPennant size={size - 8} weight="fill" color="#FFFFFF" />
+    </View>
+  );
+}
+
+function PaletteCell({ n, kind, current, onPress, label }: { n: number; kind: CellKind; current: boolean; onPress: () => void; label: string }) {
+  const { color, type } = useTheme();
+  const st = useCellStyle(kind);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={{ width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: st.bg, borderWidth: current ? 3 : 1.5, borderColor: current ? color('text/primary') : st.border }}
+    >
+      <Text style={[type['type/body-m-medium'], { color: st.ink, fontWeight: '700' }]}>{n}</Text>
+      {kind === 'answered_marked' ? <FlagBadge size={18} /> : null}
+    </Pressable>
+  );
+}
+
+function LegendSwatch({ label, kind }: { label: string; kind: CellKind }) {
+  const { color, type } = useTheme();
+  const st = useCellStyle(kind);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ width: 20, height: 20, borderRadius: 5, backgroundColor: st.bg, borderWidth: 1.5, borderColor: st.border }}>
+        {kind === 'answered_marked' ? <FlagBadge size={14} /> : null}
+      </View>
       <Text style={[type['type/caption'], { color: color('text/secondary') }]}>{label}</Text>
     </View>
   );

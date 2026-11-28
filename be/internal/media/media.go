@@ -38,6 +38,7 @@ var Purposes = map[string]Purpose{
 	"brain_hack_image":   {Name: "brain_hack_image", Roles: []models.UserRole{models.RoleTeacher, models.RoleAdmin}},
 	"wellness_image":     {Name: "wellness_image", Roles: []models.UserRole{models.RoleAdmin}},
 	"flashcard_image":    {Name: "flashcard_image", Roles: []models.UserRole{models.RoleTeacher, models.RoleAdmin}},
+	"pulse_image":        {Name: "pulse_image", Roles: []models.UserRole{models.RoleTeacher, models.RoleAdmin}},
 	"home_update_image":  {Name: "home_update_image", Roles: []models.UserRole{models.RoleAdmin}},
 	"home_message_photo": {Name: "home_message_photo", Roles: []models.UserRole{models.RoleAdmin}},
 	"note_image":         {Name: "note_image"},

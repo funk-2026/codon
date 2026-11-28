@@ -1,3 +1,4 @@
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,7 +13,9 @@ export function SeriesManage() {
   const { show } = useToast();
   const qc = useQueryClient();
   const courses = useCourses();
-  const [courseId, setCourseId] = useState<string | undefined>();
+  const working = useWorkingCourse();
+  const [picked, setCourseId] = useState<string | undefined>();
+  const courseId = picked ?? working.courseId ?? undefined;
   const [title, setTitle] = useState('');
   const [editing, setEditing] = useState<SeriesRow | null>(null);
   const [name, setName] = useState('');

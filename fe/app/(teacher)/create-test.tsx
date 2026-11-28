@@ -9,6 +9,7 @@ import { CourseSelector, ErrorBanner, InputField, PrimaryButton, SecondaryButton
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { createTest } from '@/src/api/teacher';
 import { listCourses, type Course } from '@/src/api/courses';
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
 import { defaultCourse } from '@/src/api/courseSelection';
 import { ChapterPickerSheet } from '@/src/teacher/ChapterPickerSheet';
 import { ROUTES } from '@/src/navigation/routes';
@@ -46,13 +47,15 @@ export default function CreateTestRoute() {
   const [testId, setTestId] = useState<string | null>(null);
   const questionCount = 0; // a brand-new test has no questions until they are added
 
+  const wc = useWorkingCourse();
   const loadCourseInfo = useCallback(() => {
     listCourses().then(res => {
-      setCourses(res.courses);
-      setCourseId((cur) => cur ?? defaultCourse(res.courses)?.id ?? null);
+      const list = wc.locked ? res.courses.filter((c) => c.id === wc.courseId) : res.courses;
+      setCourses(list);
+      setCourseId((cur) => cur ?? defaultCourse(list, wc.courseId)?.id ?? null);
       setLoadError(false);
     }).catch(() => setLoadError(true));
-  }, []);
+  }, [wc.locked, wc.courseId]);
 
   useEffect(() => {
     loadCourseInfo();

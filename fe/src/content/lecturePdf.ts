@@ -50,3 +50,25 @@ export async function downloadPdf(url: string, fileName: string): Promise<void> 
   }
   await WebBrowser.openBrowserAsync(url);
 }
+
+/**
+ * Admin: pick several PDFs at once (CR-004 section 13: 10 to 15 board papers in one go) and upload them one after the
+ * other. `onEach` reports progress as files finish. Resolves the uploaded files (cancelled picker: []).
+ */
+export async function pickAndUploadPdfs(onEach?: (done: number, total: number) => void): Promise<{ key: string; name: string; size: number }[]> {
+  const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true, multiple: true });
+  if (r.canceled || !r.assets?.length) return [];
+  const big = r.assets.find((a) => a.size && a.size > MAX_PDF_BYTES);
+  if (big) throw new Error(`${big.name} is over 50 MB. Compress it and try again.`);
+  const out: { key: string; name: string; size: number }[] = [];
+  onEach?.(0, r.assets.length);
+  for (const a of r.assets) {
+    const name = a.name?.toLowerCase().endsWith('.pdf') ? a.name : `${a.name ?? 'paper'}.pdf`;
+    const presign = await getPresignedUrl({ file_name: name, content_type: 'application/pdf', purpose: 'reference_pdf' });
+    const res = await FileSystem.uploadAsync(presign.upload_url, a.uri, { httpMethod: 'PUT', uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT, headers: { 'Content-Type': 'application/pdf' } });
+    if (res.status < 200 || res.status >= 300) throw new Error(`${name} failed to upload (${res.status}). The others were kept.`);
+    out.push({ key: presign.file_key, name, size: a.size ?? 0 });
+    onEach?.(out.length, r.assets.length);
+  }
+  return out;
+}

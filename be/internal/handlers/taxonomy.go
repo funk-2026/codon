@@ -95,11 +95,14 @@ func (h *TaxonomyHandler) CreateTopic(c *gin.Context) {
 		respondErr(c, http.StatusNotFound, "chapter_not_found", "chapter not found")
 		return
 	}
-	t := models.Topic{ChapterID: chID, Name: strings.TrimSpace(*req.Name)}
-	if req.OrderIndex != nil {
-		t.OrderIndex = *req.OrderIndex
+	if course, ok := courseOfNode(h.DB, "chapter", chID); !ok || !requireCourse(c, course) {
+		if !ok {
+			respondErr(c, http.StatusNotFound, "chapter_not_found", "chapter not found")
+		}
+		return
 	}
-	if err := h.DB.Create(&t).Error; err != nil {
+	t, err := createTopic(h.DB, chID, *req.Name)
+	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
@@ -139,28 +142,6 @@ func (h *TaxonomyHandler) UpdateTopic(c *gin.Context) {
 	}
 	h.DB.First(&t, "id = ?", t.ID)
 	c.JSON(http.StatusOK, t)
-}
-
-// DeleteTopic godoc
-//
-//	@Summary		Delete a topic (Admin) — 409 if questions still use it
-//	@Tags			Taxonomy
-//	@Security		BearerAuth
-//	@Param			id	path	string	true	"Topic UUID"
-//	@Success		200	{object}	messageResponse
-//	@Router			/api/v1/admin/topics/{id} [delete]
-func (h *TaxonomyHandler) DeleteTopic(c *gin.Context) {
-	var n int64
-	h.DB.Model(&models.Question{}).Where("topic_id = ?", c.Param("id")).Count(&n)
-	if n > 0 {
-		respondErr(c, http.StatusConflict, "topic_in_use", "questions still use this topic")
-		return
-	}
-	if err := h.DB.Delete(&models.Topic{}, "id = ?", c.Param("id")).Error; err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, messageResponse{Message: "topic deleted"})
 }
 
 // AdminListTags godoc

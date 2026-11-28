@@ -3,19 +3,21 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
-import { CaretLeft, Timer, WarningCircle } from 'phosphor-react-native';
+import { CaretLeft, CaretRight, Timer, WarningCircle } from 'phosphor-react-native';
 import {
   BottomSheet, EmptyState, HeaderBand, PrimaryButton, SecondaryButton, SkeletonBlock, TextButton, useToast, Screen } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useFlag } from '@/src/config/AppConfigContext';
 import { getModule } from '@/src/modules/registry';
 import { ApiError, newIdempotencyKey } from '@/src/api/client';
-import { type AttemptBreakdown, type BreakdownRow, type StudentAttempt } from '@/src/api/attempts';
+import { type AttemptBreakdown, type BreakdownRow, type ReviewScope, type StudentAttempt } from '@/src/api/attempts';
 import { customFromAttempt } from '@/src/api/customTests';
 import { ResultInsights } from '@/src/attempt/ResultInsights';
 import { ShareResultSheet } from '@/src/attempt/ShareResultSheet';
 import { useAuth } from '@/src/auth/AuthContext';
-import { StarRating } from '@/src/social/RatingControl';
+import { SubmitStarRating } from '@/src/social/RatingControl';
+import { LeaderboardBlock } from '@/src/exam/LeaderboardBlock';
+import { sortBreakdown } from '@/src/attempt/breakdown';
 import { formatClock } from '@/src/attempt/logic';
 import { track } from '@/src/analytics/track';
 import { ROUTES } from '@/src/navigation/routes';
@@ -105,6 +107,12 @@ export default function TestResultRoute() {
     } finally {
       setBuilding(false);
     }
+  };
+
+  // Review Answers, optionally narrowed to one row of By subject / By chapter / By difficulty (CR additions G4).
+  const openReview = (scope?: ReviewScope & { title?: string }) => {
+    track('custom.review_opened', { custom: isCustom });
+    router.push({ pathname: ROUTES.student.testReview, params: { id, ...(scope?.subject_id ? { subject_id: scope.subject_id } : {}), ...(scope?.chapter_id ? { chapter_id: scope.chapter_id } : {}), ...(scope?.difficulty ? { difficulty: scope.difficulty } : {}), ...(scope?.confidence?.length ? { confidence: scope.confidence.join(',') } : {}), ...(scope?.title ? { scope_title: scope.title } : {}) } });
   };
 
   const breadcrumb = attempt?.test?.subject?.name
@@ -240,6 +248,13 @@ export default function TestResultRoute() {
               {hasMarks ? <Text style={[type['type/body-m'], { color: color('header/text-secondary') }]}>{PERCENT}%</Text> : null}
             </View>
             <Text style={[type['type/h3'], { color: color('header/text'), textAlign: 'center', marginTop: space.sm }]}>{b.headline}</Text>
+            {/* The test name lives in the score block only (CR additions G4). */}
+            <Text style={[type['type/body-m-medium'], { color: color('header/text'), textAlign: 'center', marginTop: space.xs }]} numberOfLines={2}>{attempt.test?.title || 'Test'}</Text>
+            <Text style={[type['type/caption'], { color: color('header/text-secondary'), textAlign: 'center', marginTop: 2 }]}>
+              {breadcrumb}
+              {attempt.time_taken_seconds != null ? ` · ${formatClock(attempt.time_taken_seconds)} taken` : ''}
+              {attempt.attempt_no && attempt.attempt_no > 1 ? ` · Attempt ${attempt.attempt_no}` : ''}
+            </Text>
           </View>
         </HeaderBand>
 
@@ -251,15 +266,6 @@ export default function TestResultRoute() {
           </View>
         ) : null}
 
-        {/* Rank, score and percentile are three separate numbers, never one blended figure */}
-        {cohort && !cohort.locked && cohort.rank != null ? (
-          <View style={[styles.row, { gap: space.xs, marginTop: space.md }]}>
-            <BreakTile label="Rank" value={`${cohort.rank}/${cohort.total}`} ink={color('text/primary')} />
-            <BreakTile label="Score" value={hasMarks ? `${fmtScore(SCORE)}/${fmtScore(MAX)}` : fmtScore(SCORE)} ink={color('text/primary')} />
-            <BreakTile label="Percentile" value={cohort.percentile != null ? `${Math.round(cohort.percentile)}` : '—'} ink={color('accent/default')} />
-          </View>
-        ) : null}
-
         {/* Counts */}
         <View style={[styles.row, { gap: space.xs, marginTop: space.md }]}>
           <BreakTile label="Correct" value={CORRECT} ink={color('semantic/success')} />
@@ -267,43 +273,17 @@ export default function TestResultRoute() {
           <BreakTile label="Unattempted" value={UNATTEMPTED} ink={color('text/secondary')} />
         </View>
 
-        {/* Meta */}
-        <View style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.md, marginTop: space.lg }, shadow()]}>
-          <Text style={[type['type/body-m-medium'], { color: color('text/primary') }]}>{attempt.test?.title || 'Test'}</Text>
-          <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: 2 }]}>
-            {breadcrumb}
-            {attempt.time_taken_seconds != null ? ` · ${formatClock(attempt.time_taken_seconds)} taken` : ''}
-            {attempt.attempt_no && attempt.attempt_no > 1 ? ` · Attempt ${attempt.attempt_no}` : ''}
-          </Text>
-        </View>
-
-        {cohort ? (
-          <View style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.md, marginTop: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md }, shadow()]} accessible>
-            <View style={{ flex: 1 }}>
-              <Text style={[type['type/overline'], { color: color('text/tertiary') }]}>HOW YOU DID AMONG STUDENTS</Text>
-              {cohort.locked ? (
-                <>
-                  <Text style={[type['type/h3'], { color: color('text/primary'), marginTop: 2 }]}>Rank is for subscribers</Text>
-                  <Text style={[type['type/caption'], { color: color('text/secondary'), marginTop: 2 }]}>{cohort.total} students took this test.</Text>
-                </>
-              ) : cohort.rank != null ? (
-                <>
-                  <Text style={[type['type/h2'], { color: color('text/primary'), marginTop: 2 }]}>{rankText({ rank: cohort.rank, total: cohort.total, estimated: cohort.estimated, top_percent: cohort.top_percent }).line}</Text>
-                  <Text style={[type['type/caption'], { color: color('text/secondary'), marginTop: 2 }]}>
-                    {cohort.top_percent != null ? `Top ${cohort.top_percent}%` : 'Percentile shows once more students have taken it'}
-                    {cohort.avg_score != null ? ` · average ${fmtScore(cohort.avg_score)}` : ''}
-                    {cohort.top_score != null ? ` · best ${fmtScore(cohort.top_score)}` : ''}
-                  </Text>
-                  {cohort.estimated ? (
-                    <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: 2 }]}>Estimated against the students who took it in the live window. It does not change the real ranking.</Text>
-                  ) : null}
-                </>
-              ) : null}
-            </View>
+        {/* 2. Leaderboard: your rank, then the top five, Expand more for the full list (CR additions G8) */}
+        {module.key === 'test_series' && attempt.test_id ? (
+          <LeaderboardBlock testId={attempt.test_id} cohort={cohort} />
+        ) : cohort && !cohort.locked && cohort.rank != null ? (
+          <View style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.md, marginTop: space.lg }, shadow()]} accessible>
+            <Text style={[type['type/overline'], { color: color('text/tertiary') }]}>HOW YOU DID AMONG STUDENTS</Text>
+            <Text style={[type['type/h2'], { color: color('text/primary'), marginTop: 2 }]}>{rankText({ rank: cohort.rank, total: cohort.total, estimated: cohort.estimated, top_percent: cohort.top_percent }).line}</Text>
           </View>
         ) : null}
 
-        {/* Performance breakdown — sections with no data are hidden, never fabricated */}
+        {/* 3. Focus area */}
         {weakest ? (
           <View style={{ backgroundColor: color('accent/tint'), borderRadius: radius.md, padding: space.md, marginTop: space.lg }}>
             <Text style={[type['type/body-m'], { color: color('text/primary') }]}>
@@ -311,44 +291,42 @@ export default function TestResultRoute() {
             </Text>
           </View>
         ) : null}
-        <BreakdownSection title="By subject" rows={breakdown?.subjects} />
-        <BreakdownSection title="By chapter" rows={breakdown?.chapters} limit={6} />
-        <BreakdownSection title="By difficulty" rows={breakdown?.difficulty} />
+
+        {/* 4. The one Review Answers button */}
+        <PrimaryButton label="Review Answers" onPress={() => openReview()} style={{ marginTop: space.lg }} />
+
+        {/* 5–7. Highest first; tap a row to review just those questions */}
+        <BreakdownSection title="By subject" rows={breakdown?.subjects} onOpen={(r) => openReview({ subject_id: r.id, title: r.name })} />
+        <BreakdownSection title="By chapter" rows={breakdown?.chapters} limit={6} onOpen={(r) => openReview({ chapter_id: r.id, title: r.name })} />
+        <BreakdownSection title="By difficulty" rows={breakdown?.difficulty} onOpen={(r) => openReview(r.name === 'unspecified' ? undefined : { difficulty: r.name, title: r.name })} />
+
+        {/* 8. The rest: time analysis and Sure / Unsure / Guess (CR additions G3) */}
         {attempt.id ? (
           <ResultInsights
             attemptId={attempt.id}
             onOpenQuestion={(position) => router.push({ pathname: ROUTES.student.testReview, params: { id, position: String(position) } })}
+            onOpenConfidence={(c, label) => openReview({ confidence: [c], title: label })}
           />
         ) : null}
 
-        {/* Rating (authored tests only) */}
+        {/* 9–10. Stars, then Submit Review (authored tests only) */}
         {!isCustom && attempt.test_id ? (
           <View style={{ marginTop: space.xl }}>
-            <StarRating itemType="test" itemId={attempt.test_id} value={(attempt.test as any)?.my_rating ?? null} label="How was this test?" />
+            <SubmitStarRating itemType="test" itemId={attempt.test_id} value={(attempt.test as { my_rating?: number | null } | undefined)?.my_rating ?? null} label="How was this test?" />
           </View>
         ) : null}
 
-        {/* Actions */}
+        {/* 11–12. Detailed analysis, then Share result | Back to Tests */}
         <View style={{ marginTop: space.xl, gap: space.sm }}>
-          <PrimaryButton
-            label="Review Answers"
-            onPress={() => {
-              track('custom.review_opened', { custom: isCustom });
-              router.push({ pathname: ROUTES.student.testReview, params: { id } });
-            }}
-          />
           {module.key === 'test_series' ? (
-            <>
-              <SecondaryButton label="See how you compare with others" onPress={() => router.push({ pathname: ROUTES.student.testAnalysis, params: { id } })} />
-              <SecondaryButton label="Leaderboard" onPress={() => router.push({ pathname: ROUTES.student.testLeaderboard, params: { id: attempt.test_id } })} />
-            </>
+            <SecondaryButton label="Detailed analysis" onPress={() => router.push({ pathname: ROUTES.student.testAnalysis, params: { id } })} />
           ) : null}
           {canPractiseMistakes ? (
             <SecondaryButton label="Practice my mistakes" onPress={() => setMistakesOpen(true)} />
           ) : null}
-          {module.canRetake ? (
+          {module.canRetake && module.key !== 'test_series' ? (
             <SecondaryButton
-              label={isCustom ? 'Retake these questions' : module.key === 'test_series' ? 'Practice this test again' : 'Retake test'}
+              label={isCustom ? 'Retake these questions' : 'Retake test'}
               onPress={() => router.push({ pathname: ROUTES.student.testPreStart, params: { id: attempt.test_id } })}
             />
           ) : null}
@@ -408,22 +386,32 @@ export default function TestResultRoute() {
   );
 }
 
-function BreakdownSection({ title, rows, limit }: { title: string; rows?: BreakdownRow[]; limit?: number }) {
+function BreakdownSection({ title, rows, limit, onOpen }: { title: string; rows?: BreakdownRow[]; limit?: number; onOpen: (r: BreakdownRow) => void }) {
   const { color, type, space, radius } = useTheme();
+  const [all, setAll] = useState(false);
   if (!rows || rows.length === 0) return null;
-  const shown = limit ? rows.slice(0, limit) : rows;
+  // Highest percentage first, lowest last; rows with nothing attempted go to the end (CR additions G4).
+  const sorted = sortBreakdown(rows);
+  const shown = limit && !all ? sorted.slice(0, limit) : sorted;
   return (
     <View style={{ marginTop: space.lg }}>
       <Text style={[type['type/overline'], { color: color('text/tertiary'), marginBottom: space.sm }]}>{title.toUpperCase()}</Text>
-      <View style={{ backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.md, gap: space.md }}>
-        {shown.map((r) => {
+      <View style={{ backgroundColor: color('bg/surface'), borderRadius: radius.md, overflow: 'hidden' }}>
+        {shown.map((r, i) => {
           const pct = Math.round(r.accuracy * 100);
           const ink = r.attempted === 0 ? color('text/tertiary') : pct >= 70 ? color('semantic/success') : pct >= 40 ? color('semantic/warning') : color('semantic/danger');
           return (
-            <View key={`${r.id ?? r.name}`} accessible accessibilityLabel={`${r.name}: ${r.correct} of ${r.attempted} attempted correct, ${r.total} questions`}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Pressable
+              key={`${r.id ?? r.name}`}
+              onPress={() => onOpen(r)}
+              accessibilityRole="button"
+              accessibilityLabel={`${r.name}: ${r.correct} of ${r.attempted} attempted correct, ${r.total} questions. Review these questions`}
+              style={({ pressed }) => ({ padding: space.md, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: color('border/subtle'), backgroundColor: pressed ? color('bg/sunken') : 'transparent' })}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                 <Text style={[type['type/body-m'], { color: color('text/primary'), flex: 1 }]} numberOfLines={1}>{r.name}</Text>
                 <Text style={[type['type/body-m-medium'], { color: ink }]}>{r.attempted === 0 ? '—' : `${pct}%`}</Text>
+                <CaretRight size={14} color={color('text/tertiary')} weight="bold" />
               </View>
               <View style={{ height: 6, borderRadius: 3, backgroundColor: color('bg/sunken'), marginTop: 6 }}>
                 <View style={{ width: `${r.attempted === 0 ? 0 : pct}%`, height: 6, borderRadius: 3, backgroundColor: ink }} />
@@ -431,9 +419,14 @@ function BreakdownSection({ title, rows, limit }: { title: string; rows?: Breakd
               <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: 4 }]}>
                 {r.correct} correct · {r.wrong} wrong · {r.total - r.attempted} skipped
               </Text>
-            </View>
+            </Pressable>
           );
         })}
+        {limit && sorted.length > limit ? (
+          <Pressable onPress={() => setAll((v) => !v)} accessibilityRole="button" style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', borderTopWidth: 1, borderTopColor: color('border/subtle') }}>
+            <Text style={[type['type/body-m-medium'], { color: color('accent/default') }]}>{all ? 'Show less' : `Show all ${sorted.length}`}</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

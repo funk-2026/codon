@@ -35,10 +35,13 @@ type SubscriptionPlan struct {
 	Currency     string         `gorm:"type:text;not null;default:'INR'" json:"currency"`
 	Benefits     pq.StringArray `gorm:"type:text[]" json:"benefits,omitempty"`
 	IsActive     bool           `gorm:"not null" json:"is_active"`
-	CreatedBy    uuid.UUID      `gorm:"type:uuid;not null" json:"created_by"`
-	Creator      User           `gorm:"foreignKey:CreatedBy" json:"-"`
-	CreatedAt    time.Time      `json:"created_at"`
-	UpdatedAt    time.Time      `json:"updated_at"`
+	// IsTrial marks the free plan every student of the course starts on automatically, once.
+	IsTrial    bool      `gorm:"not null;default:false" json:"is_trial"`
+	OrderIndex int       `gorm:"not null;default:0" json:"order_index"`
+	CreatedBy  uuid.UUID `gorm:"type:uuid;not null" json:"created_by"`
+	Creator    User      `gorm:"foreignKey:CreatedBy" json:"-"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 type Subscription struct {

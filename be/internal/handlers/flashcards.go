@@ -107,6 +107,9 @@ func (h *FlashcardHandler) CreateDeck(c *gin.Context) {
 		respondErr(c, http.StatusNotFound, "course_not_found", "course not found")
 		return
 	}
+	if !requireCourse(c, cid) {
+		return
+	}
 	d := models.FlashcardDeck{Title: title, CourseID: cid, AuthorID: user.ID, Status: models.StatusDraft, RequiresSubscription: course.DefaultRequiresSubscription}
 	if req.Description != nil {
 		d.Description = *req.Description
@@ -304,6 +307,9 @@ func (h *FlashcardHandler) TeacherDecks(c *gin.Context) {
 	q := h.DB.WithContext(c.Request.Context())
 	if !canManageAllContent(user) {
 		q = q.Where("author_id = ?", user.ID)
+	}
+	if course := scopedCourseParam(c, c.Query("course_id")); course != "" {
+		q = q.Where("course_id = ?", course)
 	}
 	ds, next, err := paged(c, q, "flashcard_decks", deckKey)
 	if err != nil {
@@ -704,6 +710,9 @@ type deckCard struct {
 	SubjectName  string `json:"subject_name,omitempty"`
 	ChapterName  string `json:"chapter_name,omitempty"`
 	ChapterOrder int    `json:"chapter_order"`
+	SubjectOrder int    `json:"subject_order"`
+	TopicName    string `json:"topic_name,omitempty"`
+	TopicOrder   int    `json:"topic_order"`
 	New          int    `json:"new_cards"`
 	Due          int    `json:"due_cards"`
 	Learned      int    `json:"learned_cards"`
@@ -723,7 +732,8 @@ func (h *FlashcardHandler) StudentDecks(c *gin.Context) {
 	user := middleware.GetUser(c)
 	ctx := c.Request.Context()
 	limit := pagination.Limit(c.Query("limit"))
-	q := h.DB.WithContext(ctx).Model(&models.FlashcardDeck{}).Where("flashcard_decks.status = ? AND flashcard_decks.card_count > 0", models.StatusPublished)
+	q := h.DB.WithContext(ctx).Model(&models.FlashcardDeck{}).Where("flashcard_decks.status = ? AND flashcard_decks.card_count > 0", models.StatusPublished).
+		Where(visibleSQL(models.SwitchFlashcards, "flashcard_decks.subject_id", "flashcard_decks.chapter_id"))
 	for _, f := range [][2]string{{"course_id", "flashcard_decks.course_id"}, {"subject_id", "flashcard_decks.subject_id"}, {"chapter_id", "flashcard_decks.chapter_id"}} {
 		if v := c.Query(f[0]); v != "" {
 			q = q.Where(f[1]+" = ?", v)
@@ -783,6 +793,11 @@ func (h *FlashcardHandler) StudentDecks(c *gin.Context) {
 		}
 		if d.SubjectID != nil {
 			out[i].SubjectName = names.subject(*d.SubjectID)
+			out[i].SubjectOrder = names.subjectOrder[*d.SubjectID]
+		}
+		if d.TopicID != nil {
+			t := names.topics[*d.TopicID]
+			out[i].TopicName, out[i].TopicOrder = t.Name, t.OrderIndex
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"decks": out, "next_cursor": nilIfEmpty(next)})
@@ -896,7 +911,8 @@ func (h *FlashcardHandler) Quick(c *gin.Context) {
 	if n := atoiDefault(c.Query("count"), 10); n > 0 && n <= 30 {
 		count = n
 	}
-	q := h.DB.WithContext(ctx).Where("status = ? AND card_count > 0", models.StatusPublished)
+	q := h.DB.WithContext(ctx).Where("status = ? AND card_count > 0", models.StatusPublished).
+		Where(visibleSQL(models.SwitchFlashcards, "flashcard_decks.subject_id", "flashcard_decks.chapter_id"))
 	if v := c.Query("course_id"); v != "" {
 		q = q.Where("course_id = ?", v)
 	}
@@ -1009,8 +1025,10 @@ func deckKey(d models.FlashcardDeck) (time.Time, uuid.UUID) { return d.CreatedAt
 
 // deckNames resolves the subject and chapter names of a page of decks.
 type deckNames struct {
-	subjects map[uuid.UUID]string
-	chapters map[uuid.UUID]models.Chapter
+	subjects     map[uuid.UUID]string
+	subjectOrder map[uuid.UUID]int
+	chapters     map[uuid.UUID]models.Chapter
+	topics       map[uuid.UUID]models.Topic
 }
 
 func (n deckNames) subject(id uuid.UUID) string { return n.subjects[id] }
@@ -1020,9 +1038,12 @@ func (n deckNames) chapter(id uuid.UUID) (string, int) {
 }
 
 func loadNames(ctx context.Context, db *gorm.DB, ds []models.FlashcardDeck) deckNames {
-	n := deckNames{subjects: map[uuid.UUID]string{}, chapters: map[uuid.UUID]models.Chapter{}}
-	var sids, cids []uuid.UUID
+	n := deckNames{subjects: map[uuid.UUID]string{}, subjectOrder: map[uuid.UUID]int{}, chapters: map[uuid.UUID]models.Chapter{}, topics: map[uuid.UUID]models.Topic{}}
+	var sids, cids, tids []uuid.UUID
 	for _, d := range ds {
+		if d.TopicID != nil {
+			tids = append(tids, *d.TopicID)
+		}
 		if d.SubjectID != nil {
 			sids = append(sids, *d.SubjectID)
 		}
@@ -1035,6 +1056,7 @@ func loadNames(ctx context.Context, db *gorm.DB, ds []models.FlashcardDeck) deck
 		db.WithContext(ctx).Where("id IN ?", sids).Find(&ss)
 		for _, s := range ss {
 			n.subjects[s.ID] = s.Name
+			n.subjectOrder[s.ID] = s.OrderIndex
 		}
 	}
 	if len(cids) > 0 {
@@ -1042,6 +1064,13 @@ func loadNames(ctx context.Context, db *gorm.DB, ds []models.FlashcardDeck) deck
 		db.WithContext(ctx).Where("id IN ?", cids).Find(&cs)
 		for _, c := range cs {
 			n.chapters[c.ID] = c
+		}
+	}
+	if len(tids) > 0 {
+		var ts []models.Topic
+		db.WithContext(ctx).Where("id IN ?", tids).Find(&ts)
+		for _, t := range ts {
+			n.topics[t.ID] = t
 		}
 	}
 	return n

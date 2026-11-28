@@ -1,3 +1,6 @@
+import { ROUTES } from '@/src/navigation/routes';
+import { useAuth } from '@/src/auth/AuthContext';
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,6 +34,7 @@ type CardDraft = { id?: string; front: string; back: string };
 export default function FlashcardDeckRoute() {
   const { color, type, space, radius } = useTheme();
   const router = useRouter();
+  const { user } = useAuth();
   const goBack = useSafeBack();
   const insets = useSafeAreaInsets();
   const { show } = useToast();
@@ -87,15 +91,18 @@ export default function FlashcardDeckRoute() {
     void load();
   }, [load]);
 
+  const wc = useWorkingCourse();
   useEffect(() => {
     listCourses()
       .then((r) => {
-        const opts = (r.courses ?? []).map((c) => ({ value: c.id, label: c.name }));
+        const list = wc.locked ? (r.courses ?? []).filter((c) => c.id === wc.courseId) : r.courses ?? [];
+        const opts = list.map((c) => ({ value: c.id, label: c.name }));
         setCourses(opts);
-        setCourseId((cur) => cur ?? opts[0]?.value);
+        // The working course is the default (CR-004 note); otherwise the first course.
+        setCourseId((cur) => cur ?? wc.courseId ?? opts[0]?.value);
       })
       .catch(() => {});
-  }, []);
+  }, [wc.locked, wc.courseId]);
 
   useEffect(() => {
     if (!courseId) return setTree([]);
@@ -270,7 +277,7 @@ export default function FlashcardDeckRoute() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color('bg/canvas') }}>
-      <ScreenHeader title={deck ? deck.title : 'New deck'} right={<>
+      <ScreenHeader title={deck ? deck.title : 'New Flashcard'} right={<>
 {badge ? <StatusBadge status={badge.status} label={badge.label} /> : null}
 </>} />
 
@@ -295,6 +302,9 @@ export default function FlashcardDeckRoute() {
           </Text>
         ) : null}
 
+        {!deck ? (
+          <TextButton label="Have many cards? Upload a CSV instead" onPress={() => router.push(user?.role === 'admin' ? ROUTES.admin.flashcardImport : ROUTES.teacher.flashcardImport)} />
+        ) : null}
         {/* Details */}
         <View style={{ gap: space.sm }}>
           <Text style={[type['type/h3'], { color: color('text/primary') }]}>Details</Text>

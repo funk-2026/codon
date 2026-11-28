@@ -19,7 +19,21 @@ export type Chapter = {
   order_index: number;
   content_count?: number;
   test_count?: number;
+  /** The number in brackets in Schema (expected exam questions). */
+  expected?: number | null;
+  topics?: Topic[];
+  /** Content types switched off for this chapter in Course Structure (hidden from students). */
+  hidden_types?: ContentSwitch[];
 };
+
+/** The four content types an admin can switch off per subject or chapter. */
+export type ContentSwitch = 'qbank' | 'videos' | 'pulse' | 'flashcards';
+
+/** Is this type switched on for students in this subject (and chapter, when given)? */
+export const switchedOn = (type: ContentSwitch, subject?: { hidden_types?: ContentSwitch[] }, chapter?: { hidden_types?: ContentSwitch[] }) =>
+  !(subject?.hidden_types ?? []).includes(type) && !(chapter?.hidden_types ?? []).includes(type);
+
+export type Topic = { id: string; name: string; order_index: number; expected?: number | null };
 
 export type Subject = {
   id: string;
@@ -27,7 +41,10 @@ export type Subject = {
   name: string;
   description: string;
   order_index: number;
+  expected?: number | null;
   chapters: Chapter[];
+  /** Content types switched off for the whole subject. */
+  hidden_types?: ContentSwitch[];
 };
 
 export type CurriculumResponse = {

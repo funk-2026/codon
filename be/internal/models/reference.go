@@ -17,6 +17,8 @@ const (
 	RefSchema    = "schema"
 	// RefPolicy is a help or policy PDF (FAQ, device policy, video troubleshooting, piracy reporting), found by slug.
 	RefPolicy = "policy"
+	// RefBoardPaper is a PDF under a board and subject (Board Papers on Home).
+	RefBoardPaper = "board_paper"
 )
 
 // ReferenceDoc is one uploaded PDF students can read in the app: a how-to guide, a board paper, a paper pattern, a
@@ -35,8 +37,30 @@ type ReferenceDoc struct {
 	FileName  string    `gorm:"type:text;not null;default:''" json:"file_name,omitempty"`
 	SizeBytes int64     `gorm:"not null;default:0" json:"size_bytes"`
 	IsActive  bool      `gorm:"not null" json:"is_active"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	// BoardSubjectID places a board paper under its board and subject.
+	BoardSubjectID *uuid.UUID `gorm:"type:uuid" json:"board_subject_id,omitempty"`
+	OrderIndex     int        `gorm:"not null;default:0" json:"order_index"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+// BoardPaperBoard is a board (CBSE, ICSE, Maharashtra Board) under a course; its subjects hold the PDFs.
+type BoardPaperBoard struct {
+	ID         uuid.UUID `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
+	CourseID   uuid.UUID `gorm:"type:uuid;not null;index" json:"course_id"`
+	Name       string    `gorm:"type:text;not null" json:"name"`
+	OrderIndex int       `gorm:"not null;default:0" json:"order_index"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type BoardPaperSubject struct {
+	ID         uuid.UUID `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
+	BoardID    uuid.UUID `gorm:"type:uuid;not null;index" json:"board_id"`
+	Name       string    `gorm:"type:text;not null" json:"name"`
+	OrderIndex int       `gorm:"not null;default:0" json:"order_index"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // FacultyMember is a person shown under "Our team and faculty". Only what an admin enters is shown.

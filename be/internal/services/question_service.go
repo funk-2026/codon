@@ -66,6 +66,8 @@ type QuestionInput struct {
 	Section        *string // "" clears
 	CustomEligible *bool
 	Tags           *[]string // replace the tag set when non-nil
+	// ExternalID is the author's own question code ("" clears).
+	ExternalID *string
 }
 
 // ContentChanged reports whether the patch touches what students see/score.
@@ -343,6 +345,15 @@ func applyScalars(q *models.Question, in QuestionInput) error {
 			return Coded(http.StatusBadRequest, "invalid_source_type", err.Error())
 		}
 		q.SourceType = *in.SourceType
+	}
+	if in.ExternalID != nil {
+		if v := strings.TrimSpace(*in.ExternalID); v == "" {
+			q.ExternalID = nil
+		} else if len(v) > 64 {
+			return Coded(http.StatusBadRequest, "invalid_question_id", "question_id can be at most 64 characters")
+		} else {
+			q.ExternalID = &v
+		}
 	}
 	if in.SourceYear != nil {
 		if *in.SourceYear < 1900 || *in.SourceYear > time.Now().Year()+1 {

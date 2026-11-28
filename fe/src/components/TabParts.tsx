@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { CaretRight, ChartLineUp, MagnifyingGlass } from 'phosphor-react-native';
 import { useTheme } from '@/src/theme/ThemeProvider';
@@ -58,6 +58,118 @@ export function SearchBar({ placeholder, onPress }: { placeholder: string; onPre
       <MagnifyingGlass size={18} color={color('text/tertiary')} />
       <Text style={[type['type/body-m'], { color: color('text/tertiary') }]}>{placeholder}</Text>
     </Pressable>
+  );
+}
+
+/** Two tiles side by side, each half the width (CR-004 sections 10 and 11: Bookmarks | My progress). */
+export function HalfTiles({ tiles }: { tiles: { icon: ReactNode; title: string; caption?: string; accent?: boolean; onPress: () => void }[] }) {
+  const { color, type, space, radius } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', gap: space.sm }}>
+      {tiles.map((t) => (
+        <Pressable
+          key={t.title}
+          onPress={t.onPress}
+          accessibilityRole="button"
+          accessibilityLabel={t.caption ? `${t.title}. ${t.caption}` : t.title}
+          style={({ pressed }) => [{ flex: 1, minHeight: 92, backgroundColor: t.accent ? color('accent/tint') : color('bg/surface'), borderRadius: radius.lg, padding: space.md, justifyContent: 'space-between', gap: space.xs, opacity: pressed ? 0.94 : 1 }, t.accent ? null : shadow()]}
+        >
+          {t.icon}
+          <View>
+            <Text style={[type['type/h3'], { color: t.accent ? color('accent/default') : color('text/primary') }]} numberOfLines={2}>{t.title}</Text>
+            {t.caption ? <Text style={[type['type/caption'], { color: color('text/tertiary') }]} numberOfLines={2}>{t.caption}</Text> : null}
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** Subjects as square tiles, two per row (CR-004 sections 10 and 11). A tile opens the subject's chapters as rows. */
+export function SubjectTileGrid({ items }: { items: { key: string; name: string; progress?: { done: number; total: number; unit: string }; label: string; onPress: () => void }[] }) {
+  const { color, type, space, radius } = useTheme();
+  // Exact square size from the measured width: flex + aspectRatio sized a lone tile (odd count) differently from a pair.
+  const [width, setWidth] = useState(0);
+  const tile = width > 0 ? Math.floor((width - space.sm) / 2) : 0;
+  const rows: (typeof items)[] = [];
+  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+  return (
+    <View style={{ gap: space.sm }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {tile > 0 && rows.map((row, ri) => (
+        <View key={ri} style={{ flexDirection: 'row', gap: space.sm }}>
+          {row.map((t) => {
+            const pct = t.progress && t.progress.total > 0 ? Math.round((t.progress.done / t.progress.total) * 100) : 0;
+            return (
+              <Pressable
+                key={t.key}
+                onPress={t.onPress}
+                accessibilityRole="button"
+                accessibilityLabel={t.label}
+                style={({ pressed }) => [{ width: tile, height: tile, backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.md, justifyContent: 'space-between', opacity: pressed ? 0.94 : 1 }, shadow()]}
+              >
+                <Text style={[type['type/h3'], { color: color('text/primary') }]} numberOfLines={3}>{t.name}</Text>
+                {t.progress ? (
+                  <View style={{ gap: 4 }}>
+                    <View style={{ height: 5, borderRadius: 3, backgroundColor: color('bg/sunken') }}>
+                      <View style={{ width: `${pct}%`, height: 5, borderRadius: 3, backgroundColor: color('semantic/success') }} />
+                    </View>
+                    <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>{t.progress.done} / {t.progress.total} {t.progress.unit}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Chapters as square tiles, two per row (CR additions S1): a number, the chapter name, a line or two of detail and an
+ * optional state icon. A completed chapter gets a green edge. Same exact sizing as SubjectTileGrid.
+ */
+export function ChapterTileGrid({ items }: {
+  items: { key: string; n?: number; title: string; lines: string[]; badge?: ReactNode; done?: boolean; cover?: ReactNode; label: string; onPress: () => void }[];
+}) {
+  const { color, type, space, radius } = useTheme();
+  const [width, setWidth] = useState(0);
+  const tile = width > 0 ? Math.floor((width - space.sm) / 2) : 0;
+  const rows: (typeof items)[] = [];
+  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+  return (
+    <View style={{ gap: space.sm }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {tile > 0 && rows.map((row, ri) => (
+        <View key={ri} style={{ flexDirection: 'row', gap: space.sm }}>
+          {row.map((t) => (
+            <Pressable
+              key={t.key}
+              onPress={t.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={t.label}
+              style={({ pressed }) => [{ width: tile, height: tile, backgroundColor: color('bg/surface'), borderRadius: radius.lg, padding: space.sm + 2, justifyContent: 'space-between',
+                borderWidth: t.done ? 1.5 : 0, borderColor: color('semantic/success'), overflow: 'hidden', opacity: pressed ? 0.94 : 1 }, shadow()]}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 }}>
+                {t.n != null ? (
+                  <View style={{ minWidth: 28, height: 28, paddingHorizontal: 6, borderRadius: 14, backgroundColor: color('accent/tint'), alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={[type['type/caption'], { color: color('accent/default'), fontWeight: '700' }]}>{t.n}</Text>
+                  </View>
+                ) : <View />}
+                {t.badge ?? null}
+              </View>
+              {t.cover ? <View style={{ borderRadius: radius.sm, overflow: 'hidden' }}>{t.cover}</View> : null}
+              <Text style={[type['type/body-m-medium'], { color: t.done ? color('semantic/success') : color('text/primary') }]} numberOfLines={t.cover ? 2 : 3}>{t.title}</Text>
+              <View style={{ gap: 2 }}>
+                {t.lines.filter(Boolean).map((l) => (
+                  <Text key={l} style={[type['type/caption'], { color: color('text/tertiary') }]} numberOfLines={1}>{l}</Text>
+                ))}
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
 

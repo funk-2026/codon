@@ -167,8 +167,8 @@ export function FlashcardDeckList({ query }: { query: string }) {
       {decks.length === 0 ? (
         <EmptyState
           icon={<Cards size={32} color={color('text/tertiary')} />}
-          title={debounced ? 'No decks match' : 'No flashcard decks yet'}
-          description={debounced ? 'Try a different search.' : 'New decks will appear here as teachers publish them.'}
+          title={debounced ? 'No flashcards match' : 'No flashcards yet'}
+          description={debounced ? 'Try a different search.' : 'New flashcards will appear here as teachers publish them.'}
         />
       ) : (
         <>

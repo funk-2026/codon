@@ -23,7 +23,7 @@ func NewReferenceHandler(db *gorm.DB) *ReferenceHandler { return &ReferenceHandl
 
 var refKinds = map[string]bool{
 	models.RefHowTo: true, models.RefPattern: true, models.RefPastPaper: true,
-	models.RefPractice: true, models.RefWeightage: true, models.RefSchema: true, models.RefPolicy: true,
+	models.RefPractice: true, models.RefWeightage: true, models.RefSchema: true, models.RefPolicy: true, models.RefBoardPaper: true,
 }
 
 // kindNeedsYear: past and practice papers are organised by year; the others are not.

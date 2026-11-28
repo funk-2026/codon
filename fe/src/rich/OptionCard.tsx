@@ -61,12 +61,15 @@ export function OptionCard({ letter, value, format, media, state = 'idle', onPre
         {
           flexDirection: 'row',
           alignItems: 'flex-start',
-          backgroundColor: palette.bg,
-          borderRadius: radius.md,
-          borderWidth: palette.bw,
-          borderColor: palette.border,
-          padding: space.md,
-          minHeight: 56,
+          // CR-004 section 8: no card or box around an option. An idle option is plain text on the page with a hairline
+          // under it; a chosen, right or wrong option keeps a light tint so the answer still reads at a glance.
+          backgroundColor: state === 'idle' || state === 'struck' ? 'transparent' : palette.bg,
+          borderRadius: state === 'idle' || state === 'struck' ? 0 : radius.sm,
+          borderBottomWidth: state === 'idle' || state === 'struck' ? 0.5 : 0,
+          borderColor: color('border/subtle'),
+          paddingVertical: space.sm,
+          paddingHorizontal: state === 'idle' || state === 'struck' ? 0 : space.xs,
+          minHeight: 52,
           gap: space.sm,
           opacity: pressed ? 0.94 : 1,
         },

@@ -11,7 +11,7 @@ import { getCurriculum } from '@/src/api/courses';
 import { getBookmarkSummary, listBookmarkCollections, listBookmarks, type BookmarkRow } from '@/src/api/bookmarks';
 import { plainText, type MediaMap } from '@/src/rich';
 import { TypeIcon } from '@/src/bookmarks/TypeIcon';
-import { pageRows, rangesOf, subjectOrder, toggleChoice, toggleSingleType, TYPE_ORDER } from '@/src/bookmarks/logic';
+import { pageRows, rangesOf, toggleChoice, toggleSingleType, TYPE_ORDER } from '@/src/bookmarks/logic';
 import { setReattempt } from '@/src/bookmarks/reattemptStore';
 import { useRefetchOnFocus } from '@/src/queries/useRefetchOnFocus';
 import { ROUTES } from '@/src/navigation/routes';
@@ -52,7 +52,7 @@ export default function BookmarksRoute() {
   const cols = useMemo(() => [...(collections.data ?? [])].sort((a, b) => TYPE_ORDER.indexOf(a.key as never) - TYPE_ORDER.indexOf(b.key as never)), [collections.data]);
   const keyOf = useMemo(() => Object.fromEntries(cols.map((c) => [c.id, c.key])), [cols]);
   const countOfType = (id: string) => (summary.data?.by_collection ?? []).find((x) => x.collection_id === id)?.count ?? 0;
-  const subjects = subjectOrder(summary.data?.by_subject ?? []);
+  const subjects = summary.data?.by_subject ?? []; // already in Course Structure order
   const subjectName = (id?: string) => (summary.data?.by_subject ?? []).find((s) => s.subject_id === id)?.name ?? '';
   const subjectChapters = scope !== 'landing' && scope !== 'all' ? (curriculum.data?.course.subjects.find((s) => s.id === scope)?.chapters ?? []) : [];
 
@@ -163,7 +163,7 @@ export default function BookmarksRoute() {
                   <CaretRight size={18} color={color('text/tertiary')} />
                 </Pressable>
               ))}
-              {summary.data.total === 0 ? <Text style={[type['type/body-m'], { color: color('text/tertiary'), textAlign: 'center', marginTop: space.md }]}>Nothing saved yet. Bookmark {tab === 'flashcard' ? 'a flashcard deck' : tab === 'pulse' ? 'a Pulse item' : 'a question'} to find it here.</Text> : null}
+              {summary.data.total === 0 ? <Text style={[type['type/body-m'], { color: color('text/tertiary'), textAlign: 'center', marginTop: space.md }]}>Nothing saved yet. Bookmark {tab === 'flashcard' ? 'a flashcard' : tab === 'pulse' ? 'a Pulse item' : 'a question'} to find it here.</Text> : null}
             </>
           )
         ) : (

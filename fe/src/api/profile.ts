@@ -9,6 +9,8 @@ export type UserProfile = {
   selected_course_id: string | null;
   selected_course?: Course;
   can_manage_all_content: boolean;
+  /** Teachers only: the one course they work in; null means All Courses. */
+  teacher_course_id?: string | null;
   kyc_status: string;
   created_at: string;
   last_login_at?: string;
@@ -31,6 +33,9 @@ export type SubscriptionPlan = {
   currency: string;
   benefits: string[];
   is_active: boolean;
+  /** The free plan every student of the course starts on once. */
+  is_trial?: boolean;
+  order_index?: number;
 };
 
 export type Course = {
@@ -58,6 +63,8 @@ export type GetMeResponse = {
   user: UserProfile;
   kyc_required: boolean;
   active_subscription?: Subscription;
+  /** One per course: the bought plan or the free trial. */
+  active_subscriptions?: Subscription[];
   /** Pictures to show, by media id (the profile photo). */
   media?: Record<string, import('@/src/rich/ast').MediaView>;
 };

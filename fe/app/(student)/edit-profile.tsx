@@ -14,6 +14,7 @@ import { useAuth } from '@/src/auth/AuthContext';
 import { ApiError } from '@/src/api/client';
 import { getResets, INDIAN_STATES, resetContent, updateMe, type ResetScope, type ResetStatus } from '@/src/api/profile';
 import { useSafeBack } from '@/src/navigation/useSafeBack';
+import { StudentCoursePicker } from '@/src/course/StudentCoursePicker';
 import { formatDate } from '@/src/format/date';
 
 const STATE_OPTIONS = INDIAN_STATES.map((s) => ({ value: s, label: s }));
@@ -137,14 +138,7 @@ export default function EditProfileRoute() {
             <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: space['2xs'] }]}>Your phone number is your account ID. It can’t be changed here.</Text>
           </View>
 
-          <View>
-            <Text style={[type['type/caption'], { color: color('text/secondary'), marginBottom: space['2xs'] }]}>Current course</Text>
-            <View style={[styles.row, { backgroundColor: color('bg/sunken'), borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: space.sm }]}>
-              <Text style={[type['type/body-l'], { color: color('text/primary'), flex: 1 }]}>{me?.selected_course?.name ?? 'NEET UG'}</Text>
-              <Lock size={16} color={color('text/tertiary')} />
-            </View>
-            <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: space['2xs'] }]}>To change your course, go to Settings, then Account.</Text>
-          </View>
+          <StudentCoursePicker />
 
           <View style={{ gap: space.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>

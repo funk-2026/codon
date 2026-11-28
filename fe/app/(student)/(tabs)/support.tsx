@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
-import { CollapsingHeader, SearchBar, useCollapsingHeader } from '@/src/components';
+import { CollapsingHeader, useCollapsingHeader } from '@/src/components';
 import { ROUTES } from '@/src/navigation/routes';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { BrainHackSection } from '@/src/brainhack/BrainHackSection';
@@ -38,7 +38,6 @@ export default function BrainHackTabRoute() {
         contentContainerStyle={{ paddingHorizontal: space.md, paddingTop: header.maxHeight + space.md, paddingBottom: space['3xl'], gap: space.lg }}
         showsVerticalScrollIndicator={false}
       >
-        <SearchBar placeholder="Search Brain Hacks" onPress={() => router.push(ROUTES.student.search)} />
         <BrainHackSection kind="video" title="Videos" />
         <BrainHackSection kind="article" title="Articles" />
       </Animated.ScrollView>

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"codon-backend/internal/bunny"
 	"context"
 	"net/http"
 	"strings"
@@ -42,6 +43,13 @@ type hackRequest struct {
 	Kind            *string `json:"kind"`
 	VideoURL        *string `json:"video_url"`
 	DurationSeconds *int    `json:"duration_seconds"`
+	// VideoFileKey is an uploaded video ("bunny:<guid>" from /uploads/presign purpose video).
+	VideoFileKey *string `json:"video_file_key"`
+	CourseID     *string `json:"course_id"`
+	// The article template fields around the body.
+	Intro      *string `json:"intro"`
+	Takeaway   *string `json:"takeaway"`
+	AuthorLine *string `json:"author_line"`
 }
 
 func readMinutes(body string) int {
@@ -55,6 +63,15 @@ func readMinutes(body string) int {
 type hackView struct {
 	models.BrainHack
 	MyRating *int `json:"my_rating,omitempty"`
+	// PlaybackURL is the HLS stream of an uploaded video, played in the lecture player.
+	PlaybackURL string `json:"playback_url,omitempty"`
+}
+
+func hackPlayback(b models.BrainHack) string {
+	if strings.HasPrefix(b.VideoFileKey, "bunny:") {
+		return bunny.PlaybackURL(bunny.GUIDFromKey(b.VideoFileKey))
+	}
+	return ""
 }
 
 func (h *BrainHackHandler) mediaMap(c *gin.Context, hs []models.BrainHack) map[string]media.View {
@@ -93,6 +110,32 @@ func (h *BrainHackHandler) apply(c *gin.Context, tx *gorm.DB, actor *models.User
 			return services.Coded(http.StatusBadRequest, "invalid_video_url", "the video link must start with https://")
 		}
 		b.VideoURL = u
+	}
+	if req.VideoFileKey != nil {
+		k := strings.TrimSpace(*req.VideoFileKey)
+		if k != "" && (!strings.HasPrefix(k, "bunny:") || len(k) > 200) {
+			return services.Coded(http.StatusBadRequest, "invalid_video", "upload the video first")
+		}
+		b.VideoFileKey = k
+	}
+	if req.CourseID != nil {
+		id, err := uuid.Parse(*req.CourseID)
+		if err != nil {
+			return services.Coded(http.StatusBadRequest, "invalid_course", "invalid course_id")
+		}
+		if !CourseAllowed(actor, id) {
+			return services.Coded(http.StatusForbidden, "course_not_allowed", "you can only work in the course you were given")
+		}
+		b.CourseID = &id
+	}
+	for dst, src := range map[*string]*string{&b.Intro: req.Intro, &b.Takeaway: req.Takeaway, &b.AuthorLine: req.AuthorLine} {
+		if src != nil {
+			v := strings.TrimSpace(*src)
+			if utf8.RuneCountInString(v) > 400 {
+				return services.Coded(http.StatusBadRequest, "too_long", "intro, key takeaway and author line can be at most 400 characters")
+			}
+			*dst = v
+		}
 	}
 	if req.DurationSeconds != nil {
 		if *req.DurationSeconds < 0 || *req.DurationSeconds > 6*3600 {
@@ -165,10 +208,22 @@ func (h *BrainHackHandler) Create(c *gin.Context) {
 		respondErr(c, http.StatusBadRequest, "bad_request", "title, category and body are required")
 		return
 	}
-	b := models.BrainHack{ID: uuid.New(), AuthorID: user.ID, Status: models.StatusDraft, ContentFormat: models.ContentFormatRichV1, Kind: "article"}
+	b := models.BrainHack{ID: uuid.New(), AuthorID: user.ID, Status: models.StatusDraft, ContentFormat: models.ContentFormatRichV1, Kind: "article", CourseID: user.SelectedCourseID}
+	if user.Role == models.RoleTeacher && user.TeacherCourseID != nil {
+		b.CourseID = user.TeacherCourseID
+	}
 	err := h.DB.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
 		if err := h.apply(c, tx, user, &b, req); err != nil {
 			return err
+		}
+		if b.Kind == "video" {
+			// Videos are numbered Video 1, 2, 3 in the order they were added; the admin can move them.
+			tx.Model(&models.BrainHack{}).Where("kind = 'video' AND course_id IS NOT DISTINCT FROM ?", b.CourseID).Select("COALESCE(max(order_index), 0) + 1").Scan(&b.OrderIndex)
+			// An admin's uploaded video goes live at once (CR-004 section 24); a teacher's goes to review.
+			if user.Role == models.RoleAdmin && b.VideoFileKey != "" && b.Title != "" && b.Category != "" {
+				now := time.Now()
+				b.Status, b.ReviewedBy, b.ReviewedAt = models.StatusPublished, &user.ID, &now
+			}
 		}
 		return tx.Create(&b).Error
 	})
@@ -196,7 +251,7 @@ func (h *BrainHackHandler) Update(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if b.Status != models.StatusDraft && b.Status != models.StatusRejected {
+	if b.Status != models.StatusDraft && b.Status != models.StatusRejected && user.Role != models.RoleAdmin {
 		respondErr(c, http.StatusConflict, "locked", "only drafts and rejected hacks can be edited")
 		return
 	}
@@ -238,8 +293,8 @@ func (h *BrainHackHandler) Submit(c *gin.Context) {
 			return err
 		}
 		if b.Kind == "video" {
-			if b.Title == "" || b.Category == "" || b.VideoURL == "" {
-				return services.Invalid("incomplete", "title, category and the video link are required")
+			if b.Title == "" || b.Category == "" || (b.VideoURL == "" && b.VideoFileKey == "") {
+				return services.Invalid("incomplete", "title, category and the video are required")
 			}
 			return nil
 		}
@@ -288,7 +343,7 @@ func (h *BrainHackHandler) Delete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if b.Status == models.StatusApproved || b.Status == models.StatusPublished {
+	if (b.Status == models.StatusApproved || b.Status == models.StatusPublished) && middleware.GetUser(c).Role != models.RoleAdmin {
 		respondErr(c, http.StatusConflict, "locked", "approved or published hacks can't be deleted")
 		return
 	}
@@ -313,6 +368,9 @@ func (h *BrainHackHandler) TeacherList(c *gin.Context) {
 	q := h.DB.WithContext(c.Request.Context())
 	if !canManageAllContent(user) {
 		q = q.Where("author_id = ?", user.ID)
+	}
+	if course := scopedCourseParam(c, c.Query("course_id")); course != "" {
+		q = q.Where("course_id = ?", course)
 	}
 	hs, next, err := paged(c, q, "brain_hacks", hackKey)
 	if err != nil {
@@ -441,21 +499,33 @@ func (h *BrainHackHandler) StudentList(c *gin.Context) {
 	user := middleware.GetUser(c)
 	limit := pagination.Limit(c.Query("limit"))
 	q := h.DB.Model(&models.BrainHack{}).Where("brain_hacks.status = ?", models.StatusPublished)
+	course := c.Query("course_id")
+	if course == "" && user.SelectedCourseID != nil {
+		course = user.SelectedCourseID.String()
+	}
+	if course != "" {
+		q = q.Where("brain_hacks.course_id = ?", course)
+	}
+	videosInOrder := c.Query("kind") == "video" && c.Query("sort") != "rating"
 	if v := c.Query("category"); v != "" {
 		q = q.Where("brain_hacks.category = ?", v)
 	}
 	if v := c.Query("kind"); v == "article" || v == "video" {
 		q = q.Where("brain_hacks.kind = ?", v)
 	}
-	if c.Query("sort") == "rating" {
+	switch {
+	case videosInOrder:
+		// Videos are a numbered list (Video 1, 2, 3) in the admin's order, all at once.
+		q = q.Order("order_index ASC, created_at ASC").Limit(500)
+	case c.Query("sort") == "rating":
 		q = q.Order("rating_avg DESC, rating_count DESC").Limit(limit)
-	} else {
+	default:
 		q = pagination.Apply(q, "brain_hacks", pagination.Decode(c.Query("cursor")), limit)
 	}
 	var hs []models.BrainHack
 	q.Find(&hs)
 	next := ""
-	if c.Query("sort") != "rating" {
+	if c.Query("sort") != "rating" && !videosInOrder {
 		hs, next = pagination.Page(hs, limit, func(b models.BrainHack) (time.Time, uuid.UUID) { return b.CreatedAt, b.ID })
 	}
 	ids := make([]uuid.UUID, len(hs))
@@ -465,7 +535,7 @@ func (h *BrainHackHandler) StudentList(c *gin.Context) {
 	mine := items.MyRatings(c.Request.Context(), h.DB, user.ID, items.BrainHack, ids)
 	views := make([]hackView, len(hs))
 	for i, b := range hs {
-		views[i] = hackView{BrainHack: b, MyRating: items.Ptr(mine, b.ID)}
+		views[i] = hackView{BrainHack: b, MyRating: items.Ptr(mine, b.ID), PlaybackURL: hackPlayback(b)}
 	}
 	c.JSON(http.StatusOK, gin.H{"brain_hacks": views, "next_cursor": nilIfEmpty(next), "media": h.mediaMap(c, hs)})
 }
@@ -509,7 +579,7 @@ func (h *BrainHackHandler) StudentGet(c *gin.Context) {
 		respondErr(c, http.StatusNotFound, "not_found", "brain hack not found")
 		return
 	}
-	v := hackView{BrainHack: b}
+	v := hackView{BrainHack: b, PlaybackURL: hackPlayback(b)}
 	var r models.Rating
 	if h.DB.Where("user_id = ? AND item_type = 'brain_hack' AND item_id = ?", user.ID, b.ID).First(&r).Error == nil {
 		x := r.Value
@@ -519,3 +589,42 @@ func (h *BrainHackHandler) StudentGet(c *gin.Context) {
 }
 
 func hackKey(b models.BrainHack) (time.Time, uuid.UUID) { return b.CreatedAt, b.ID }
+
+// Move godoc
+//
+//	@Summary	Move a Brain Hack video up or down in the numbered list (Teacher/Admin)
+//	@Tags		BrainHacks
+//	@Security	BearerAuth
+//	@Router		/api/v1/teacher/brain-hacks/{id}/move [post]
+func (h *BrainHackHandler) Move(c *gin.Context) {
+	b, ok := h.mine(c)
+	if !ok {
+		return
+	}
+	var r struct {
+		Direction string `json:"direction"`
+	}
+	if c.ShouldBindJSON(&r) != nil || (r.Direction != "up" && r.Direction != "down") {
+		respondErr(c, http.StatusBadRequest, "bad_request", "direction must be up or down")
+		return
+	}
+	err := h.DB.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+		var ids []uuid.UUID
+		tx.Model(&models.BrainHack{}).Where("kind = ? AND course_id IS NOT DISTINCT FROM ?", b.Kind, b.CourseID).Order("order_index, created_at").Pluck("id", &ids)
+		reordered, moved := moveInList(ids, b.ID, r.Direction)
+		if !moved {
+			return nil
+		}
+		for i, id := range reordered {
+			if err := tx.Model(&models.BrainHack{}).Where("id = ?", id).UpdateColumn("order_index", i+1).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"moved": true})
+}

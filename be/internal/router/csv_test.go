@@ -88,10 +88,11 @@ func TestCSVv2ZipPreflightThenCommit(t *testing.T) {
 	e := newEnv(t)
 	testID := e.createTest("qbank", nil)
 	img := pngBytes(64, 48, false)
-	csv := "question_text,option_a,option_b,option_c,option_d,correct_option,explanation,difficulty,tags,ncert_page,question_image,question_image_alt,option_a_image\n" +
-		"Identify the organelle,x,y,z,w,B,because,medium,cell|organelle,44,cell.png,A cell,opt.png\n" +
-		"Missing image row,x,y,z,w,A,,easy,,,ghost.png,,\n" +
-		"Plain **bold** one,x,y,z,w,C,,hard,,,,,\n"
+	sc := e.w.Subject.Name + "," + e.w.Chapter.Name + ",qbank,TRUE"
+	csv := "question_text,option_a,option_b,option_c,option_d,correct_option,explanation,difficulty,tags,ncert_page,question_image,question_image_alt,option_a_image,subject,chapter,source_type,custom_eligible,question_id\n" +
+		"Identify the organelle,x,y,z,w,B,because,medium,cell|organelle,44,cell.png,A cell,opt.png," + sc + ",Q1\n" +
+		"Missing image row,x,y,z,w,A,why,easy,,,ghost.png,,," + sc + ",Q2\n" +
+		"Plain **bold** one,x,y,z,w,C,why,hard,,,,,," + sc + ",Q3\n"
 	zipKey := e.key("import_bundle", "b.zip")
 	e.mem.Put(zipKey, "application/zip", zipOf(map[string][]byte{"questions.csv": []byte(csv), "images/cell.png": img, "images/opt.png": pngBytes(30, 30, false), "images/unused.png": img}))
 
@@ -209,5 +210,45 @@ func TestCSVRejectsMaliciousZipAndForeignFiles(t *testing.T) {
 	tpl := e.mustDo(200, "GET", "/teacher/csv-template?version=2", &e.w.Teacher, nil)
 	if num(tpl, "version") != 2 || len(tpl["columns"].([]interface{})) < 15 {
 		t.Fatalf("template: %v", tpl)
+	}
+}
+
+// CR-004 section 17: compulsory columns are reported per row and column, and a question_id uploaded again updates
+// that question instead of adding a copy.
+func TestCSVCompulsoryFieldsAndQuestionCode(t *testing.T) {
+	e := newEnv(t)
+	testID := e.createTest("qbank", nil)
+	head := "question_text,option_a,option_b,option_c,option_d,correct_option,explanation,subject,chapter,topic,difficulty,source_type,custom_eligible,question_id\n"
+	sc := e.w.Subject.Name + "," + e.w.Chapter.Name + ","
+	csv := head +
+		"Stem one,a,b,c,d,A,why," + sc + ",Medium,test_series,TRUE,NEETSS1390\n" +
+		"Stem two,a,b,c,d,B,why," + sc + ",EASY,pyq,true,\n" +
+		"Stem three,a,b,c,d,C,why," + sc + ",hard,qbank,true,NEETSS1390\n"
+	k := e.key("csv", "codes.csv")
+	e.mem.Put(k, "text/csv", []byte(csv))
+	b := e.runImport(e.importReq(testID, map[string]interface{}{"file_key": k}))
+	if b.SuccessRows != 1 || b.ErrorRows != 2 {
+		t.Fatalf("batch: %+v", b)
+	}
+	det := e.mustDo(200, "GET", "/teacher/csv-imports/"+b.ID.String(), &e.w.Teacher, nil)
+	fields := map[string]bool{}
+	for _, x := range det["errors"].([]interface{}) {
+		m := x.(map[string]interface{})
+		fields[str(m, "field")+":"+str(m, "code")] = true
+	}
+	if !fields["question_id:MISSING_FIELD"] || !fields["question_id:DUPLICATE_IN_FILE"] {
+		t.Fatalf("row errors: %v", fields)
+	}
+	// the same code in a new file updates the question
+	k2 := e.key("csv", "codes2.csv")
+	e.mem.Put(k2, "text/csv", []byte(head+"Stem one edited,a,b,c,d,D,why again,"+sc+",hard,test_series,true,neetss1390\n"))
+	b2 := e.runImport(e.importReq(testID, map[string]interface{}{"file_key": k2}))
+	if b2.SuccessRows != 1 || b2.ErrorRows != 0 {
+		t.Fatalf("second batch: %+v", b2)
+	}
+	var qs []models.Question
+	e.db.Where("test_id = ?", testID).Find(&qs)
+	if len(qs) != 1 || qs[0].QuestionText != "Stem one edited" || string(qs[0].CorrectOption) != "D" || qs[0].ExternalID == nil || *qs[0].ExternalID != "NEETSS1390" {
+		t.Fatalf("upsert by code: %+v", qs)
 	}
 }

@@ -1,4 +1,7 @@
-import { useCallback, useState } from 'react';
+import { TimestampsEditor, validTimestamps } from '@/src/content/TimestampsEditor';
+import { getTimestamps, saveTimestamps } from '@/src/api/content';
+import { secondsToClock, type TimestampRow } from '@/src/csv/parse';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -463,6 +466,8 @@ function ContentPreview() {
                       show(key ? 'PDF attached — students see it right away' : 'PDF removed', 'success');
                     }}
                   />
+                  <Text style={[type['type/overline'], { color: color('text/tertiary'), marginTop: space.sm }]}>TIMESTAMPS</Text>
+                  <LectureTimestamps contentId={String(id)} />
                 </View>
               ) : null}
               {contentBreadcrumb ? (
@@ -627,3 +632,32 @@ const styles = StyleSheet.create({
   rejectedCallout: { overflow: 'hidden' },
   deleteConfirmRow: { flexDirection: 'row', alignItems: 'center' },
 });
+
+/** Timestamps of an uploaded video, editable after upload (CR-004 section 22). */
+function LectureTimestamps({ contentId }: { contentId: string }) {
+  const { show } = useToast();
+  const [rows, setRows] = useState<TimestampRow[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    getTimestamps(contentId).then((t) => setRows(t.map((x) => ({ time: secondsToClock(x.seconds), label: x.label })))).catch(() => setRows([]));
+  }, [contentId]);
+  if (!rows) return null;
+  const marks = rows.filter((r) => r.time.trim() || r.label.trim());
+  return (
+    <View style={{ gap: 8 }}>
+      <TimestampsEditor rows={rows} onChange={setRows} />
+      <PrimaryButton label="Save timestamps" loading={saving} disabled={!validTimestamps(marks)} onPress={async () => {
+        setSaving(true);
+        try {
+          const saved = await saveTimestamps(contentId, marks);
+          setRows(saved.map((x) => ({ time: secondsToClock(x.seconds), label: x.label })));
+          show('Timestamps saved', 'success');
+        } catch (e) {
+          show(e instanceof Error && e.message ? e.message : 'Couldn’t save the timestamps.', 'error');
+        } finally {
+          setSaving(false);
+        }
+      }} />
+    </View>
+  );
+}

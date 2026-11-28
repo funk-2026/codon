@@ -50,7 +50,8 @@ export type Leaderboard = {
   me?: { rank: number; score: number; total: number; estimated: boolean };
   locked?: boolean;
 };
-export const getLeaderboard = (testId: string) => apiFetch<Leaderboard>(`/tests/${testId}/leaderboard`);
+/** The top ten (or the whole board with `all`) plus where I stand. */
+export const getLeaderboard = (testId: string, all = false) => apiFetch<Leaderboard>(`/tests/${testId}/leaderboard${all ? '?limit=all' : ''}`);
 
 export type SectionStat = {
   name: string;

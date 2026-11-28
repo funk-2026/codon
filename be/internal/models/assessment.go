@@ -114,10 +114,12 @@ type Question struct {
 	NCERTClass    *int       `json:"ncert_class,omitempty"`
 	NCERTPage     *int       `json:"ncert_page,omitempty"`
 	// Where the answer is written up: shown as a "References" block under the explanation, hidden when empty.
-	RefBook        *string `gorm:"type:text" json:"ref_book,omitempty"`
-	RefEdition     *string `gorm:"type:text" json:"ref_edition,omitempty"`
-	RefPages       *string `gorm:"type:text" json:"ref_pages,omitempty"`
-	SourceType     string  `gorm:"type:text;not null;default:'qbank'" json:"source_type"`
+	RefBook    *string `gorm:"type:text" json:"ref_book,omitempty"`
+	RefEdition *string `gorm:"type:text" json:"ref_edition,omitempty"`
+	RefPages   *string `gorm:"type:text" json:"ref_pages,omitempty"`
+	SourceType string  `gorm:"type:text;not null;default:'qbank'" json:"source_type"`
+	// ExternalID is the author's own code (question_id in the CSV, e.g. NEETSS1390), unique inside a course.
+	ExternalID     *string `gorm:"type:text" json:"external_id,omitempty"`
 	SourceYear     *int    `json:"source_year,omitempty"`
 	SourceLabel    *string `gorm:"type:text" json:"source_label,omitempty"`
 	CustomEligible bool    `gorm:"not null" json:"custom_eligible"`

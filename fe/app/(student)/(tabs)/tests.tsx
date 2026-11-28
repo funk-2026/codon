@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Timer, WarningCircle } from 'phosphor-react-native';
 import Animated from 'react-native-reanimated';
-import { BottomSheet, CollapsingHeader, EmptyState, FilterPills, ProgressLink, SearchBar, SegmentedControl, SkeletonBlock, TextButton, useCollapsingHeader, useToast } from '@/src/components';
+import { BottomSheet, CollapsingHeader, EmptyState, FilterPills, ProgressLink, SegmentedControl, SkeletonBlock, TextButton, useCollapsingHeader, useToast } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/auth/AuthContext';
 import { listExams, registerForExam, unregisterFromExam, type ExamCard } from '@/src/api/exams';
@@ -117,7 +117,6 @@ export default function TestsTab() {
           <>
             <View>
               <View style={{ paddingHorizontal: space.md, gap: space.sm }}>
-                <SearchBar placeholder="Search tests" onPress={() => router.push(ROUTES.student.search)} />
                 <SegmentedControl options={TEST_TABS.map((t) => ({ key: t.key, label: t.label }))} value={tab} onChange={(t) => { setTab(t); setView('live'); }} />
               </View>
               <FilterPills

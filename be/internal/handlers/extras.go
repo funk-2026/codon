@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -393,7 +394,15 @@ type homeUpdateRequest struct {
 	IsActive   *bool   `json:"is_active"`
 	StartsAt   *string `json:"starts_at"`
 	EndsAt     *string `json:"ends_at"`
+	// YouTubeURL: a youtube.com or youtu.be link ("" removes it). LiveAt: RFC 3339, "" removes the "Live on" line.
+	YouTubeURL *string `json:"youtube_url"`
+	LiveAt     *string `json:"live_at"`
 }
+
+var youTubeRe = regexp.MustCompile(`^https?://(www\.|m\.)?(youtube\.com/(watch\?v=|live/|shorts/|embed/)[A-Za-z0-9_-]{6,}|youtu\.be/[A-Za-z0-9_-]{6,})`)
+
+// ValidYouTubeURL accepts a YouTube video, live or youtu.be link.
+func ValidYouTubeURL(u string) bool { return len(u) <= 300 && youTubeRe.MatchString(u) }
 
 func (h *ExtrasHandler) applyHome(c *gin.Context, u *models.HomeUpdate, req homeUpdateRequest) bool {
 	admin := middleware.GetUser(c)
@@ -461,7 +470,15 @@ func (h *ExtrasHandler) applyHome(c *gin.Context, u *models.HomeUpdate, req home
 		*dst = &t
 		return true
 	}
-	return parse(req.StartsAt, &u.StartsAt) && parse(req.EndsAt, &u.EndsAt)
+	if req.YouTubeURL != nil {
+		v := strings.TrimSpace(*req.YouTubeURL)
+		if v != "" && !ValidYouTubeURL(v) {
+			respondErr(c, http.StatusBadRequest, "invalid_youtube_url", "paste a YouTube video or live link (youtube.com or youtu.be)")
+			return false
+		}
+		u.YouTubeURL = v
+	}
+	return parse(req.StartsAt, &u.StartsAt) && parse(req.EndsAt, &u.EndsAt) && parse(req.LiveAt, &u.LiveAt)
 }
 
 // AdminListHome godoc

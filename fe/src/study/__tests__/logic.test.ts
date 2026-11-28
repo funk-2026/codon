@@ -13,10 +13,15 @@ const schema: SchemaOverview = {
 
 describe('groupByChapter', () => {
   const items = [item('1', 'Physics', 'Optics', 2), item('2', 'Biology', 'Genetics', 1), item('3', 'Physics', 'Motion', 1), item('4', 'Physics', 'Optics', 2)];
-  it('orders chapters by syllabus and subjects Physics, Chemistry, Biology for All', () => {
-    const g = groupByChapter(items, 'All');
-    expect(g.map((x) => x.name)).toEqual(['Motion', 'Optics', 'Genetics']);
-    expect(g[1].items).toHaveLength(2);
+  it('orders subjects and chapters as Course Structure does (CR-004 section 21), never by subject name', () => {
+    // Biology is subject 1 and Physics subject 2 in Course Structure here.
+    const ordered = items.map((i) => ({ ...i, subject_order: i.subject_name === 'Biology' ? 1 : 2 }));
+    const g = groupByChapter(ordered, 'All');
+    expect(g.map((x) => x.name)).toEqual(['Genetics', 'Motion', 'Optics']);
+    expect(g[2].items).toHaveLength(2);
+    // Move Physics first and the list follows.
+    const moved = ordered.map((i) => ({ ...i, subject_order: i.subject_name === 'Physics' ? 1 : 2 }));
+    expect(groupByChapter(moved, 'All').map((x) => x.name)).toEqual(['Motion', 'Optics', 'Genetics']);
   });
   it('filters by subject and by chapter', () => {
     expect(groupByChapter(items, 'Biology').map((x) => x.name)).toEqual(['Genetics']);

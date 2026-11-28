@@ -51,6 +51,7 @@ func (h *ContentHandler) SubjectVideos(c *gin.Context) {
 		JOIN chapters ch ON ch.id = ci.chapter_id
 		LEFT JOIN user_watch_histories w ON w.content_item_id = ci.id AND w.user_id = ?
 		WHERE ch.subject_id = ? AND ci.content_type = 'video' AND ci.status = 'published'
+		  AND `+visibleSQL(models.SwitchVideos, "ch.subject_id", "ch.id")+`
 		ORDER BY ch.order_index ASC, ch.name ASC, ci.created_at ASC`, user.ID, sid).Scan(&rows)
 	access, err := h.SubSvc.AccessFor(ctx, user)
 	if err != nil {
@@ -166,7 +167,7 @@ type freeVideo struct {
 	IsCompleted     bool      `json:"is_completed"`
 }
 
-// FreeVideos lists the published lectures anyone can watch without a plan, Biology first, in chapter order.
+// FreeVideos lists the published lectures anyone can watch without a plan, in Course Structure order.
 func (h *ContentHandler) FreeVideos(c *gin.Context) {
 	user := middleware.GetUser(c)
 	rows := []freeVideo{}

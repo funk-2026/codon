@@ -18,9 +18,9 @@ type Row = { id: string; title: string; meta: string; kind: TakedownKind; icon: 
 
 const SEGMENTS: { key: Seg; label: string }[] = [
   { key: 'tests', label: 'Tests' },
-  { key: 'lessons', label: 'Lessons' },
-  { key: 'hacks', label: 'Hacks' },
-  { key: 'decks', label: 'Decks' },
+  { key: 'lessons', label: 'Videos' },
+  { key: 'hacks', label: 'Brain Hack' },
+  { key: 'decks', label: 'Flashcard' },
 ];
 const ICON = { test: ClipboardText, video: PlayCircle, document: FileText, hack: Lightbulb, deck: Cards } as const;
 
@@ -44,7 +44,7 @@ export default function LiveContentRoute() {
       }
       if (seg === 'lessons') {
         const r = await allPages((cursor) => adminListContent('published', { cursor, limit: 200 }).then((x) => ({ items: x.content, next: x.next_cursor })));
-        return r.items.map((c) => ({ id: c.id, title: c.title, meta: [c.course?.name, c.chapter?.name].filter(Boolean).join(' · ') || 'Lesson', kind: 'content', icon: c.content_type === 'video' ? 'video' : 'document' }));
+        return r.items.map((c) => ({ id: c.id, title: c.title, meta: [c.course?.name, c.chapter?.name].filter(Boolean).join(' · ') || 'Video', kind: 'content', icon: c.content_type === 'video' ? 'video' : 'document' }));
       }
       if (seg === 'hacks') {
         const r = await allPages((cursor) => adminListBrainHacks('published', cursor).then((x) => ({ items: x.brain_hacks, next: x.next_cursor })));

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, Text, View, useWindowDimensions, type ListViewToken as ViewToken } from 'react-native';
+import { FlatList, Linking, Pressable, Text, View, useWindowDimensions, type ListViewToken as ViewToken } from 'react-native';
+import { Image } from 'expo-image';
+import { BANNER_ASPECT, isYouTubeUrl, liveOnLabel } from './banner';
 import { useRouter, type Href } from 'expo-router';
-import { Flame } from 'phosphor-react-native';
+import { Flame, PlayCircle } from 'phosphor-react-native';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { getHomeUpdates, listBrainHacks, type BrainHack, type HomeUpdate } from '@/src/api/discover';
 import { MediaImage, type MediaMap } from '@/src/rich';
@@ -71,17 +73,44 @@ export function HomeUpdatesCarousel() {
         renderItem={({ item }) => {
           const route = safeRoute(item.cta_route);
           const img = item.media_id ? media[item.media_id] : undefined;
+          const yt = item.youtube_url && isYouTubeUrl(item.youtube_url) ? item.youtube_url : null;
+          const live = item.live_at ? liveOnLabel(item.live_at) : '';
+          // A banner with a YouTube link opens the video or live stream (the YouTube app when installed).
           return (
-            <View style={{ width: cardWidth - 12, marginRight: 12, backgroundColor: color('accent/tint'), borderRadius: radius.lg, padding: space.md, minHeight: 140, gap: space.xs }}>
-              {img ? <MediaImage media={img} variant="thumb" maxHeight={70} /> : null}
+            <Pressable
+              disabled={!yt}
+              onPress={() => yt && void Linking.openURL(yt)}
+              accessibilityRole={yt ? 'link' : undefined}
+              accessibilityLabel={yt ? `${item.title}. ${live ? `${live}. ` : ''}Opens YouTube` : undefined}
+              style={{ width: cardWidth - 12, marginRight: 12, backgroundColor: color('accent/tint'), borderRadius: radius.lg, padding: img ? 0 : space.md, minHeight: 140, gap: space.xs, overflow: 'hidden' }}
+            >
+              {img ? (
+                <View>
+                  <Image source={{ uri: img.url }} style={{ width: '100%', aspectRatio: BANNER_ASPECT }} contentFit="cover" accessibilityIgnoresInvertColors />
+                  {live ? (
+                    <View style={{ position: 'absolute', left: space.sm, bottom: space.sm, backgroundColor: color('semantic/danger'), borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 3 }}>
+                      <Text style={[type['type/caption'], { color: '#fff', fontWeight: '600' }]}>{live}</Text>
+                    </View>
+                  ) : null}
+                  {yt ? <View style={{ position: 'absolute', right: space.sm, top: space.sm }}><PlayCircle size={32} color="#fff" weight="fill" /></View> : null}
+                </View>
+              ) : live ? (
+                <View style={{ alignSelf: 'flex-start', backgroundColor: color('semantic/danger'), borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 3 }}>
+                  <Text style={[type['type/caption'], { color: '#fff', fontWeight: '600' }]}>{live}</Text>
+                </View>
+              ) : null}
+              <View style={{ paddingHorizontal: img ? space.md : 0, paddingBottom: img ? space.sm : 0, gap: space.xs }}>
               <Text style={[type['type/h3'], { color: color('text/primary') }]} numberOfLines={2}>{item.title}</Text>
               {item.body ? <Text style={[type['type/body-m'], { color: color('text/secondary') }]} numberOfLines={2}>{item.body}</Text> : null}
               {route && item.cta_label ? (
                 <Pressable onPress={() => router.push(route as Href)} accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }}>
                   <Text style={[type['type/body-m-medium'], { color: color('accent/default') }]}>{item.cta_label} →</Text>
                 </Pressable>
+              ) : yt ? (
+                <Text style={[type['type/body-m-medium'], { color: color('accent/default') }]}>Watch on YouTube →</Text>
               ) : null}
-            </View>
+              </View>
+            </Pressable>
           );
         }}
       />

@@ -43,9 +43,6 @@ export default function HomeDashboardRoute() {
   const recent = useRecentContent();
   const customOn = useFlag('custom_test.enabled');
   const explore = useExplore(user?.selected_course_id);
-  // The board-paper channel is for the Class 10 course only; a NEET UG student never sees it.
-  const courses = useCourses();
-  const boardChannel = /class-?10|board|school/i.test(courses.data?.find((c) => c.id === user?.selected_course_id)?.slug ?? '');
   const next = customOn ? (explore.data?.recommended?.[0] ?? null) : null;
   const attempts = useAttempts();
   const loadError = me.isError || progress.isError || breakdown.isError || recent.isError;
@@ -164,17 +161,6 @@ export default function HomeDashboardRoute() {
             {/* 6 · Streak */}
             <StreakCard streak={streak} attempts={attempts.data?.attempts ?? []} />
 
-            {/* Sample Board Exam Paper: the Class 10 channel, straight to its four tiles */}
-            {boardChannel ? (
-              <View style={{ marginTop: space.md }}>
-                <ActionCard
-                  icon={<FileText size={26} color={color('accent/default')} weight="duotone" />}
-                  title="Sample board exam paper"
-                  caption="Class 10 channel"
-                  onPress={() => router.push(ROUTES.student.boardPapers)}
-                />
-              </View>
-            ) : null}
 
             {/* 7 · My progress */}
             <View style={{ marginTop: space.md }}>
