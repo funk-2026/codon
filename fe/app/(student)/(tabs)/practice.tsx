@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import Animated from 'react-native-reanimated';
-import { CollapsingHeader, SegmentedControl, useCollapsingHeader } from '@/src/components';
+import { CollapsingHeader, SegmentedControl, useCollapsingHeader, tabContentWidth } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { QBankPanel } from '@/src/qbank/QBankPanel';
 import { CustomTestsPanel } from '@/src/screens/CustomTestsPanel';
@@ -42,7 +42,7 @@ export default function PracticeHubRoute() {
         refreshControl={pull.control}
         scrollEventThrottle={16}
         scrollIndicatorInsets={{ top: header.minHeight }}
-        contentContainerStyle={{ paddingHorizontal: space.md, paddingTop: header.maxHeight + space.md, paddingBottom: space['3xl'], gap: space.sm }}
+        contentContainerStyle={{ ...tabContentWidth, paddingHorizontal: space.md, paddingTop: header.maxHeight + space.md, paddingBottom: space['3xl'], gap: space.sm }}
         showsVerticalScrollIndicator={false}
       >
         {customOn ? <SegmentedControl options={[{ key: 'qbank' as const, label: 'QBank' }, { key: 'custom' as const, label: 'Custom Module' }]} value={segment} onChange={setSegment} /> : null}

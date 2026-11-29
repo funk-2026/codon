@@ -5,12 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CaretRight } from 'phosphor-react-native';
-import { Chip, CourseSelector, InputField, PrimaryButton, Screen, ScreenHeader, SegmentedControl, TextButton, useToast, DateField } from '@/src/components';
+import { Chip, InputField, PrimaryButton, Screen, ScreenHeader, SegmentedControl, TextButton, useToast, DateField } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { createTest } from '@/src/api/teacher';
 import { createSeries, listSeries, type ExamKind, type ExamStyle } from '@/src/api/exams';
 import { listCourses } from '@/src/api/courses';
 import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import { defaultCourse } from '@/src/api/courseSelection';
 import { ApiError } from '@/src/api/client';
 import { ChapterPickerSheet, type PickedPlace } from '@/src/teacher/ChapterPickerSheet';
@@ -32,7 +33,7 @@ export default function CreateExamRoute() {
   const [kind, setKind] = useState<ExamKind>('full');
   const [live, setLive] = useState(false);
   const [title, setTitle] = useState('');
-  const [courseId, setCourseId] = useState<string | null>(null);
+  const courseId: string | null = null; // the global working course; pages don't pick one
   const [duration, setDuration] = useState('180');
   const [marksCorrect, setMarksCorrect] = useState('4');
   const [marksWrong, setMarksWrong] = useState('-1');
@@ -141,7 +142,7 @@ export default function CreateExamRoute() {
         </View>
 
         <InputField label="Title" value={title} onChangeText={setTitle} placeholder={style === 'neet' ? 'e.g. NEET Mock 7' : 'e.g. Class 10 Physics, Unit test 2'} maxLength={200} />
-        <CourseSelector courses={courses.data ?? []} value={effectiveCourse} onChange={(id) => { setCourseId(id); setSeriesId(null); setPlace(null); }} />
+        <CourseLine />
 
         <View>
           {label('WHAT IT COVERS')}

@@ -25,6 +25,7 @@ const GROUPS: { title: string; tools: Tool[] }[] = [
       { label: 'Course Structure', text: 'Subjects, chapters, topics; edit, delete, move, import CSV', Icon: TreeStructure, href: ROUTES.admin.courseStructure },
       { label: 'New Videos', text: 'Upload a video lecture with its PDF and timestamps', Icon: VideoCamera, href: ROUTES.teacher.createContent },
       { label: 'New QBank', text: 'Chapter practice from questions or a CSV', Icon: ListChecks, href: ROUTES.teacher.createTest },
+      { label: 'QBank CSV, many chapters', text: 'One file for all subjects, some subjects or some chapters', Icon: ListChecks, href: ROUTES.teacher.qbankImport },
       { label: 'Test Series', text: 'Create, rename or delete a series of mocks', Icon: FolderOpen, href: ROUTES.admin.series },
       { label: 'New Pulse', text: 'One-minute revision items; add one or upload a CSV', Icon: Pulse, href: ROUTES.admin.pulseItems },
       { label: 'New Flashcard', text: 'Cards for a chapter; add by hand or upload a CSV', Icon: Cards, href: ROUTES.teacher.flashcardDeck },
@@ -50,7 +51,7 @@ const GROUPS: { title: string; tools: Tool[] }[] = [
       { key: 'feedback', label: 'User feedback', text: 'What people sent through Give feedback', Icon: ChatCircleText, href: ROUTES.admin.feedback },
       { label: 'Analytics', text: 'How the platform is used', Icon: ChartBar, href: ROUTES.admin.analyticsOverview },
       { label: 'Audit log', text: 'Who changed what', Icon: ClockCounterClockwise, href: ROUTES.admin.auditLog },
-      { label: 'All content and QBank', text: 'Everything every teacher made, to edit or remove', Icon: ShieldCheck, href: ROUTES.teacher.content },
+      { label: 'All content and QBank', text: 'Everything every teacher made, to edit or remove', Icon: ShieldCheck, href: ROUTES.admin.allContent },
     ],
   },
 ];

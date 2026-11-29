@@ -104,6 +104,8 @@ export const ROUTES = {
     createTest: '/(teacher)/create-test',
     csvImportReport: '/(teacher)/csv-import-report',
     csvUpload: '/(teacher)/csv-upload',
+    qbankImport: '/(teacher)/qbank-import',
+    structureIcons: '/(teacher)/structure-icons',
     createExam: '/(teacher)/create-exam',
     editDetails: '/(teacher)/edit-details',
     flashcardDeck: '/(teacher)/flashcard-deck',
@@ -124,6 +126,7 @@ export const ROUTES = {
     questions: '/(teacher)/(tabs)/questions',
   },
   admin: {
+    allContent: '/(admin)/all-content',
     analyticsOverview: '/(admin)/analytics-overview',
     announcements: '/(admin)/announcements',
     auditLog: '/(admin)/audit-log',

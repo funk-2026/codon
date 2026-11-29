@@ -115,7 +115,7 @@ export function parsePulseFile(text: string, course?: string): CsvResult<PulseCs
   const { idx, missing } = columns(all[0], {
     course: { names: ['Course'], required: false }, subject: { names: ['Subject'], required: true }, chapter: { names: ['Chapter'], required: true },
     topic: { names: ['Topic'], required: false }, subtopic: { names: ['Subtopic name', 'Subtopic'], required: true },
-    explanation: { names: ['Explanation (text)', 'Explanation', 'Explanation text'], required: true }, image: { names: ['Explanation image', 'Image'], required: false },
+    explanation: { names: ['Explanation (text)', 'Explanation', 'Explanation text', 'Text'], required: true }, image: { names: ['Explanation image', 'Image', 'Picture'], required: false },
   });
   if (missing.length) return { rows: [], errors: [`Missing headings: ${missing.join(', ')}`] };
   const rows: PulseCsvRow[] = [];
@@ -133,15 +133,15 @@ export function parsePulseFile(text: string, course?: string): CsvResult<PulseCs
 }
 
 // ── Flashcards: Course | Subject | Chapter | Topic | Front | Back | Back image ─────────────────────────────────
-export type CardCsvRow = { subject: string; chapter: string; topic: string; front: string; back: string; image: string };
+export type CardCsvRow = { subject: string; chapter: string; topic: string; front: string; back: string; image: string; frontImage: string };
 
 export function parseFlashcardFile(text: string, course?: string): CsvResult<CardCsvRow> {
   const all = parseCsv(text);
   if (all.length < 2) return { rows: [], errors: ['The file needs a heading row and at least one row.'] };
   const { idx, missing } = columns(all[0], {
     course: { names: ['Course'], required: false }, subject: { names: ['Subject'], required: true }, chapter: { names: ['Chapter'], required: true },
-    topic: { names: ['Topic'], required: false }, front: { names: ['Front'], required: true }, back: { names: ['Back'], required: true },
-    image: { names: ['Back image', 'Image', 'Explanation image'], required: false },
+    topic: { names: ['Topic'], required: false }, front: { names: ['Front', 'Question', 'Front text'], required: true }, back: { names: ['Back', 'Answer', 'Back text'], required: true },
+    image: { names: ['Back image', 'Image', 'Explanation image'], required: false }, frontImage: { names: ['Front image', 'Question image'], required: false },
   });
   if (missing.length) return { rows: [], errors: [`Missing headings: ${missing.join(', ')}`] };
   const rows: CardCsvRow[] = [];
@@ -149,9 +149,9 @@ export function parseFlashcardFile(text: string, course?: string): CsvResult<Car
   all.slice(1).forEach((r, n) => {
     const i = n + 1;
     checkCourse(cellOf(r, idx.course), course, errors, i);
-    const row = { subject: cellOf(r, idx.subject), chapter: cellOf(r, idx.chapter), topic: cellOf(r, idx.topic), front: cellOf(r, idx.front), back: cellOf(r, idx.back), image: cellOf(r, idx.image) };
+    const row = { subject: cellOf(r, idx.subject), chapter: cellOf(r, idx.chapter), topic: cellOf(r, idx.topic), front: cellOf(r, idx.front), back: cellOf(r, idx.back), image: cellOf(r, idx.image), frontImage: cellOf(r, idx.frontImage) };
     if (!row.subject || !row.chapter) errors.push(`${lineNo(i)}: Subject and Chapter are needed`);
-    else if (!row.front || (!row.back && !row.image)) errors.push(`${lineNo(i)}: Front and Back are needed`);
+    else if ((!row.front && !row.frontImage) || (!row.back && !row.image)) errors.push(`${lineNo(i)}: Front and Back are needed`);
     else rows.push(row);
   });
   return { rows, errors };

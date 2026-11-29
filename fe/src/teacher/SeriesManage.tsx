@@ -1,10 +1,10 @@
 import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ConfirmDialog, EmptyState, InputField, PrimaryButton, Screen, ScreenHeader, SelectField, SkeletonBlock, TextButton, useToast } from '@/src/components';
+import { ConfirmDialog, EmptyState, InputField, PrimaryButton, Screen, ScreenHeader, SkeletonBlock, TextButton, useToast } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { useCourses } from '@/src/queries/curriculum';
 import { createSeries, deleteSeries, listSeries, renameSeries, type SeriesRow } from '@/src/api/exams';
 
 /** Test series ("NEET 2027 Mock Series"): create, rename, delete. Deleting keeps the tests; they just leave the series. */
@@ -12,10 +12,8 @@ export function SeriesManage() {
   const { color, type, space, radius } = useTheme();
   const { show } = useToast();
   const qc = useQueryClient();
-  const courses = useCourses();
   const working = useWorkingCourse();
-  const [picked, setCourseId] = useState<string | undefined>();
-  const courseId = picked ?? working.courseId ?? undefined;
+  const courseId = working.courseId ?? undefined; // the global working course
   const [title, setTitle] = useState('');
   const [editing, setEditing] = useState<SeriesRow | null>(null);
   const [name, setName] = useState('');
@@ -31,7 +29,7 @@ export function SeriesManage() {
     <Screen>
       <ScreenHeader title="Test series" />
       <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: space['3xl'] }} keyboardShouldPersistTaps="handled">
-        <SelectField label="Course" value={courseId} options={(courses.data ?? []).map((c) => ({ value: c.id, label: c.name }))} onChange={setCourseId} />
+        <CourseLine />
         {courseId ? (
           <>
             <View style={{ gap: space.xs }}>

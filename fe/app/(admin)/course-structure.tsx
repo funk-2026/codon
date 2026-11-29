@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ArrowsDownUp, CaretDown, CaretRight, Eye, PencilSimple, Plus, Trash, WarningCircle } from 'phosphor-react-native';
-import { BottomSheet, CourseSelector, EmptyState, InputField, PrimaryButton, Screen, ScreenHeader, SecondaryButton, SkeletonBlock, TextButton, useToast } from '@/src/components';
+import { ArrowDown, ArrowUp, ArrowsDownUp, CaretDown, CaretRight, Eye, Image as ImageIcon, PencilSimple, Plus, Trash, WarningCircle } from 'phosphor-react-native';
+import { IconSheet, type IconTarget } from '@/src/structure/IconSheet';
+import { RoundIcon } from '@/src/structure/RoundIcon';
+import { BottomSheet, EmptyState, InputField, PrimaryButton, Screen, ScreenHeader, SecondaryButton, SkeletonBlock, TextButton, useToast } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { shadow } from '@/src/theme/elevation';
 import { listCourses, getCurriculum } from '@/src/api/courses';
@@ -12,6 +14,7 @@ import { createChapter, createSubject, updateChapter, updateSubject } from '@/sr
 import { createCourse } from '@/src/api/adminOps';
 import { moveNode, renameTopic, type NodeKind } from '@/src/api/structure';
 import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import { ROUTES } from '@/src/navigation/routes';
 import { ActionsSheet, ContentSwitchesSheet, DeleteNodeDialog, EditNodeSheet, MoreButton, ReorderButtons, swapped, type EditTarget } from '@/src/structure/NodeSheets';
 import { SWITCH_LABEL } from '@/src/api/structure';
@@ -30,10 +33,8 @@ export default function CourseStructureRoute() {
   const qc = useQueryClient();
   const working = useWorkingCourse();
   const courses = useQuery({ queryKey: ['courses'], queryFn: listCourses, select: (r) => r.courses, staleTime: 10 * 60_000 });
-  const [courseId, setCourseId] = useState<string | null>(null);
-  useEffect(() => {
-    if (!courseId && working.courseId) setCourseId(working.courseId);
-  }, [working.courseId, courseId]);
+  // The global working course (chosen on admin Home); this page doesn't pick its own.
+  const courseId = working.courseId;
   const key = ['admin', 'curriculum', courseId];
   const curriculum = useQuery({ queryKey: key, queryFn: () => getCurriculum(courseId as string), enabled: !!courseId });
   const subjects = curriculum.data?.course.subjects ?? [];
@@ -52,7 +53,7 @@ export default function CourseStructureRoute() {
       if (adding.kind === 'course') {
         const c = await createCourse(name.trim());
         await qc.invalidateQueries({ queryKey: ['courses'] });
-        setCourseId(c.id);
+        await working.setCourse(c.id); // a new course becomes the working course
       } else if (adding.kind === 'subject') await createSubject(courseId as string, name.trim(), '');
       else await createChapter(adding.parent as string, name.trim(), '');
       refresh();
@@ -84,7 +85,9 @@ export default function CourseStructureRoute() {
   const renameNode = (t: EditTarget, n: string) =>
     t.kind === 'subject' ? updateSubject(t.id, { name: n }) : t.kind === 'chapter' ? updateChapter(t.id, { name: n }) : renameTopic(t.id, n);
   const [reorder, setReorder] = useState(false);
-  type MenuNode = { id: string; name: string; expected?: number | null; hidden_types?: ContentSwitch[] };
+  type MenuNode = { id: string; name: string; expected?: number | null; hidden_types?: ContentSwitch[]; icon_media_id?: string | null };
+  const [iconFor, setIconFor] = useState<IconTarget | null>(null);
+  const iconOf = (id?: string | null) => (id ? curriculum.data?.media?.[id] ?? null : null);
   const [menu, setMenu] = useState<{ kind: NodeKind; node: MenuNode; first: boolean; last: boolean; subjectId?: string } | null>(null);
   const [switching, setSwitching] = useState<{ kind: 'subject' | 'chapter'; id: string; name: string; hidden: ContentSwitch[]; subjectHidden?: ContentSwitch[]; subjectName?: string } | null>(null);
   const hiddenLine = (h?: ContentSwitch[]) => (h && h.length ? `Hidden from students: ${h.map((t) => SWITCH_LABEL[t]).join(', ')}` : '');
@@ -112,9 +115,7 @@ export default function CourseStructureRoute() {
             <View style={{ flex: 1 }}><SecondaryButton label="New course" onPress={() => { setName(''); setAdding({ kind: 'course' }); }} /></View>
           </View>
         ) : null}
-        {courses.data && courses.data.length > 1 ? (
-          <CourseSelector courses={courses.data} value={courseId} onChange={(id) => { setCourseId(id); setOpenSubject(null); }} />
-        ) : null}
+        <CourseLine />
         <Pressable
           onPress={() => setReorder((r) => !r)}
           disabled={subjects.length === 0}
@@ -149,6 +150,7 @@ export default function CourseStructureRoute() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.sm }}>
                   <Pressable onPress={() => setOpenSubject(expanded ? null : s.id)} accessibilityRole="button" accessibilityState={{ expanded }} style={{ flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                     {expanded ? <CaretDown size={16} color={color('text/tertiary')} /> : <CaretRight size={16} color={color('text/tertiary')} />}
+                    <RoundIcon media={iconOf(s.icon_media_id)} name={s.name} size={36} />
                     <View style={{ flex: 1 }}>
                       <Text style={[type['type/h3'], { color: color('text/primary') }]} numberOfLines={2}>{s.name}{bracket(s.expected)}</Text>
                       <Text style={[type['type/caption'], { color: color('text/tertiary') }]}>{chapters.length} chapter{chapters.length === 1 ? '' : 's'}</Text>
@@ -202,6 +204,7 @@ export default function CourseStructureRoute() {
         onClose={() => setMenu(null)}
         actions={menu ? [
           { key: 'edit', label: 'Edit name and number', icon: PencilSimple, onPress: () => setEdit({ kind: menu.kind, id: menu.node.id, name: menu.node.name, expected: menu.node.expected }) },
+          ...(menu.kind !== 'topic' ? [{ key: 'icon', label: 'Upload icon…', icon: ImageIcon, onPress: () => setIconFor({ kind: menu.kind as 'subject' | 'chapter', id: menu.node.id, name: menu.node.name, icon: iconOf(menu.node.icon_media_id) }) }] : []),
           ...(menu.kind !== 'topic' ? [{ key: 'show', label: 'Show to students…', icon: Eye, onPress: () => {
             const sub = menu.kind === 'chapter' ? subjects.find((x) => x.id === menu.subjectId) : undefined;
             setSwitching({ kind: menu.kind as 'subject' | 'chapter', id: menu.node.id, name: menu.node.name, hidden: menu.node.hidden_types ?? [], subjectHidden: sub?.hidden_types, subjectName: sub?.name });
@@ -211,6 +214,7 @@ export default function CourseStructureRoute() {
           { key: 'delete', label: `Delete ${menu.kind}…`, icon: Trash, danger: true, onPress: () => setRemoving({ kind: menu.kind, id: menu.node.id, name: menu.node.name }) },
         ] : []}
       />
+      <IconSheet target={iconFor} onClose={() => setIconFor(null)} />
       <ContentSwitchesSheet target={switching} onClose={() => setSwitching(null)} onChanged={refresh} />
       <EditNodeSheet target={edit} onClose={() => setEdit(null)} onSaved={refresh} rename={renameNode} />
       <DeleteNodeDialog target={removing} onClose={() => setRemoving(null)} onDeleted={refresh} />

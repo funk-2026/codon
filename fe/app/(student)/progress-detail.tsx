@@ -68,7 +68,7 @@ export default function ProgressDetailRoute() {
   const subjects = groupBySubject(mastery.data ?? []);
 
   return (
-    <Screen>
+    <Screen wide>
       <ScreenHeader title="My progress" />
 
       <ScrollView contentContainerStyle={{ paddingHorizontal: space.md, paddingBottom: space['3xl'] + insets.bottom }} showsVerticalScrollIndicator={false}>

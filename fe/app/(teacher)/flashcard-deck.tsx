@@ -1,6 +1,7 @@
 import { ROUTES } from '@/src/navigation/routes';
 import { useAuth } from '@/src/auth/AuthContext';
 import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -95,7 +96,8 @@ export default function FlashcardDeckRoute() {
   useEffect(() => {
     listCourses()
       .then((r) => {
-        const list = wc.locked ? (r.courses ?? []).filter((c) => c.id === wc.courseId) : r.courses ?? [];
+        // All courses are listed only to name an existing deck's course; a new deck uses the working course.
+        const list = r.courses ?? [];
         const opts = list.map((c) => ({ value: c.id, label: c.name }));
         setCourses(opts);
         // The working course is the default (CR-004 note); otherwise the first course.
@@ -310,14 +312,7 @@ export default function FlashcardDeckRoute() {
           <Text style={[type['type/h3'], { color: color('text/primary') }]}>Details</Text>
           <InputField label="Title" value={title} onChangeText={setTitle} maxLength={120} editable={editable} error={deck || title ? titleError ?? undefined : undefined} />
           <InputField label="Description (optional)" value={description} onChangeText={setDescription} multiline maxLength={500} editable={editable} />
-          <SelectField
-            label="Course"
-            value={courseId}
-            options={courses}
-            onChange={(v) => { setCourseId(v); setSubjectId(undefined); setChapterId(undefined); }}
-            disabled={!editable || !!deck}
-            disabledHint={deck ? 'The course is fixed once a deck is created' : undefined}
-          />
+          <CourseLine name={deck ? courses.find((c) => c.value === courseId)?.label ?? null : null} />
           <SelectField label="Subject" value={subjectId} options={subjectOpts} onChange={(v) => { setSubjectId(v); setChapterId(undefined); }} disabled={!editable || subjectOpts.length === 0} />
           <SelectField label="Chapter" value={chapterId} options={chapterOpts} onChange={setChapterId} disabled={!editable || !subjectId} disabledHint={!subjectId ? 'Pick a subject first' : undefined} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>

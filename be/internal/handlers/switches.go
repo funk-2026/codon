@@ -4,11 +4,15 @@ import (
 	"net/http"
 
 	"codon-backend/internal/httpx"
+	"codon-backend/internal/media"
+	"codon-backend/internal/middleware"
 	"codon-backend/internal/models"
 	"codon-backend/internal/validate"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/lib/pq"
+	"gorm.io/gorm"
 )
 
 // visibleSQL is the WHERE fragment that keeps a row only when its content type is switched on for both its subject
@@ -81,4 +85,76 @@ func (h *CurriculumHandler) SetSwitch(c *gin.Context) {
 		hidden = []string{}
 	}
 	c.JSON(http.StatusOK, gin.H{"hidden_types": hidden})
+}
+
+// SetIcon godoc
+//
+//	@Summary		Set or remove a subject's or chapter's icon
+//	@Description	media_id is a structure_icon upload (PNG, JPG or SVG); an empty string removes the icon so the app shows the first-letter icon. Teachers can set icons in their own course.
+//	@Tags			Curriculum
+//	@Security		BearerAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			kind	path		string	true	"subject|chapter"
+//	@Param			id		path		string	true	"Subject or chapter UUID"
+//	@Success		200		{object}	map[string]interface{}
+//	@Router			/api/v1/teacher/structure/{kind}/{id}/icon [put]
+func (h *CurriculumHandler) SetIcon(c *gin.Context) {
+	kind := c.Param("kind")
+	table := map[string]string{"subject": "subjects", "chapter": "chapters"}[kind]
+	if table == "" {
+		respondErr(c, http.StatusBadRequest, "invalid_kind", "kind must be subject or chapter")
+		return
+	}
+	id, ok := httpx.ParamUUID(c, "id")
+	if !ok {
+		return
+	}
+	course, found := courseOfNode(h.DB.WithContext(c.Request.Context()), kind, id)
+	if !found {
+		respondErr(c, http.StatusNotFound, "not_found", kind+" not found")
+		return
+	}
+	if !requireCourse(c, course) {
+		return
+	}
+	var req struct {
+		MediaID string `json:"media_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondErr(c, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	var value interface{}
+	if req.MediaID != "" {
+		mid, err := uuid.Parse(req.MediaID)
+		if err != nil {
+			respondErr(c, http.StatusBadRequest, "invalid_id", "invalid media_id")
+			return
+		}
+		if serr := media.CheckOwned(c.Request.Context(), h.DB, middleware.GetUser(c), mid, "structure_icon"); serr != nil {
+			respondService(c, serr)
+			return
+		}
+		value = mid
+	}
+	h.DB.WithContext(c.Request.Context()).Exec("UPDATE "+table+" SET icon_media_id = ?, updated_at = now() WHERE id = ?", value, id)
+	icons := iconViews(c, h.DB, []*uuid.UUID{nilIfZero(value)})
+	c.JSON(http.StatusOK, gin.H{"icon_media_id": value, "media": icons})
+}
+
+func nilIfZero(v interface{}) *uuid.UUID {
+	if id, ok := v.(uuid.UUID); ok {
+		return &id
+	}
+	return nil
+}
+
+// iconViews resolves icon media ids to views (URL, and mime so an SVG is drawn with an SVG renderer).
+func iconViews(c *gin.Context, db *gorm.DB, ids []*uuid.UUID) map[string]media.View {
+	mc := media.NewCollector()
+	for _, id := range ids {
+		mc.AddID(id)
+	}
+	return media.NewService(db).ResolveCollector(c.Request.Context(), mc, media.URLTTL(nil))
 }

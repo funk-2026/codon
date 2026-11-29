@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Sparkle, Star, WarningCircle } from 'phosphor-react-native';
-import { EmptyState, SecondaryButton, SkeletonBlock, TextButton, ScreenHeader, Screen } from '@/src/components';
+import { EmptyState, SecondaryButton, SkeletonBlock, TextButton, ScreenHeader, Screen, gridColumns } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useAppConfig } from '@/src/config/AppConfigContext';
 import { getBrainHackCategories, listBrainHacks, type BrainHack } from '@/src/api/discover';
@@ -42,14 +42,15 @@ export default function BrainHacksListRoute() {
 
 
   const GAP = space.sm;
-  const cardW = (width - space.md * 2 - GAP) / 2;
+  const cols = gridColumns(width); // two on a phone, more on a tablet
+  const cardW = (width - space.md * 2 - GAP * (cols - 1)) / cols;
   const chip = (on: boolean) => ({
     minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.pill, justifyContent: 'center' as const,
     backgroundColor: on ? color('accent/tint') : color('bg/surface'), borderWidth: 1, borderColor: on ? color('accent/default') : color('border/subtle'),
   });
 
   return (
-    <Screen>
+    <Screen wide>
       <ScreenHeader title="Free Brain Hacks" subtitle="Quick, practical tips — no course or subscription needed." />
 
       {cats.length > 0 ? (

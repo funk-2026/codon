@@ -29,7 +29,8 @@ export function CardCarousel({ cards, media, deckTitle, index, onIndexChange, fl
   const { space } = useTheme();
   const { width, height } = useWindowDimensions();
   const list = useRef<FlatList<StudyCard>>(null);
-  const cardW = Math.round(width - space.md * 2 - 28); // leaves a sliver of the next card showing
+  // Leaves a sliver of the next card showing; on a tablet the card keeps a readable width.
+  const cardW = Math.round(Math.min(width - space.md * 2 - 28, 620));
   const step = cardW + GAP;
   const side = (width - cardW) / 2;
   const shown = useRef(index);

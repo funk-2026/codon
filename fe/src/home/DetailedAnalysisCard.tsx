@@ -9,7 +9,7 @@ export const ANALYSIS_AREAS = [
   { key: 'schema', label: 'Schema' },
   { key: 'qbank', label: 'QBank' },
   { key: 'tests', label: 'Test series' },
-  { key: 'video', label: 'Video lectures' },
+  { key: 'video', label: 'Video modules' },
 ] as const;
 /** Pulse and Flashcards have their own blue analysis entries; they are not on the Home card. */
 export const EXTRA_AREAS = [

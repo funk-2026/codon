@@ -26,7 +26,8 @@ export function HomeUpdatesCarousel() {
   const { color, type, space, radius } = useTheme();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const cardWidth = width - space.md * 2;
+  // On a tablet the banner stays a readable size (16:9 at full width would fill the screen).
+  const cardWidth = Math.min(width - space.md * 2, 720);
   const [updates, setUpdates] = useState<HomeUpdate[]>([]);
   const [media, setMedia] = useState<MediaMap>({});
   const [slide, setSlide] = useState(0);
@@ -69,7 +70,7 @@ export function HomeUpdatesCarousel() {
         viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
         onScrollBeginDrag={() => (paused.current = true)}
         onScrollEndDrag={() => (paused.current = false)}
-        style={{ width: cardWidth }}
+        style={{ width: cardWidth, alignSelf: 'center' }}
         renderItem={({ item }) => {
           const route = safeRoute(item.cta_route);
           const img = item.media_id ? media[item.media_id] : undefined;

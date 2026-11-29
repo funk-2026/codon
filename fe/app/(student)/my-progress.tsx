@@ -9,7 +9,7 @@ import { useRefetchOnFocus } from '@/src/queries/useRefetchOnFocus';
 import { ROUTES } from '@/src/navigation/routes';
 import { shadow } from '@/src/theme/elevation';
 
-const UNIT: Record<AnalysisArea, string> = { schema: 'topics', qbank: 'modules solved', tests: 'tests taken', video: 'lectures completed', pulse: 'items read', flashcards: 'cards reviewed' };
+const UNIT: Record<AnalysisArea, string> = { schema: 'topics', qbank: 'modules solved', tests: 'tests taken', video: 'modules completed', pulse: 'items read', flashcards: 'cards reviewed' };
 
 function Mini({ area, label }: { area: AnalysisArea; label: string }) {
   const { color, type, space, radius } = useTheme();
@@ -49,7 +49,7 @@ export default function MyProgressRoute() {
         <View style={{ gap: space.sm }}>
           {[order.slice(0, 2), order.slice(2)].map((row, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: space.sm }}>
-              {row.map((a) => <Mini key={a} area={a} label={ANALYSIS_AREAS.find((x) => x.key === a)!.label === 'Video lectures' ? 'Videos' : ANALYSIS_AREAS.find((x) => x.key === a)!.label} />)}
+              {row.map((a) => <Mini key={a} area={a} label={ANALYSIS_AREAS.find((x) => x.key === a)!.label === 'Video modules' ? 'Videos' : ANALYSIS_AREAS.find((x) => x.key === a)!.label} />)}
             </View>
           ))}
         </View>

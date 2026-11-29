@@ -21,7 +21,7 @@ export default function DownloadsRoute() {
       <ScreenHeader title="Downloaded videos" />
       <ScrollView contentContainerStyle={{ padding: space.md, gap: space.sm, paddingBottom: space['3xl'] }}>
         {q.isPending ? [0, 1, 2].map((i) => <SkeletonBlock key={i} height={72} radius={radius.lg} />) : q.isError ? <ErrorBanner onRetry={() => void q.refetch()} /> : (q.data ?? []).length === 0 ? (
-          <EmptyState icon={<DownloadSimple size={32} color={color('text/tertiary')} />} title="Nothing downloaded yet" description="Open a lecture and tap the download button to watch it without a connection." action={<SecondaryButton label="Browse video lectures" onPress={() => router.push(ROUTES.student.learn)} />} />
+          <EmptyState icon={<DownloadSimple size={32} color={color('text/tertiary')} />} title="Nothing downloaded yet" description="Open a module and tap the download button to watch it without a connection." action={<SecondaryButton label="Browse video modules" onPress={() => router.push(ROUTES.student.learn)} />} />
         ) : (
           (q.data ?? []).map((d) => (
             <LectureRow

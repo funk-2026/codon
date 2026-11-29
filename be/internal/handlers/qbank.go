@@ -37,6 +37,8 @@ type qbankModule struct {
 	ScorePct             *int       `json:"score_pct,omitempty"`
 	SolvedAt             *time.Time `json:"solved_at,omitempty"`
 	AttemptID            *uuid.UUID `json:"attempt_id,omitempty"`
+	// Answered: questions of this module I have answered (CR6 chapter tile "done / total questions").
+	Answered int `json:"answered"`
 }
 
 type qbankSubject struct {
@@ -45,6 +47,10 @@ type qbankSubject struct {
 	Completed int           `json:"completed"`
 	Total     int           `json:"total"`
 	Modules   []qbankModule `json:"modules"`
+	// QuestionsAttempted / QuestionsTotal is the tile's "120 / 1,240 questions" line (CR6).
+	QuestionsAttempted int        `json:"questions_attempted"`
+	QuestionsTotal     int        `json:"questions_total"`
+	IconMediaID        *uuid.UUID `json:"icon_media_id,omitempty"`
 }
 
 // Overview godoc
@@ -134,6 +140,25 @@ func (h *QBankHandler) Overview(c *gin.Context) {
 		}
 		bySubject[r.SubjectID] = append(bySubject[r.SubjectID], m)
 	}
+	// Questions I have answered in each module (any attempt, finished or not), for the tile's question count.
+	testIDs := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		testIDs = append(testIDs, r.TestID)
+	}
+	answered := map[uuid.UUID]int{}
+	if len(testIDs) > 0 {
+		var counts []struct {
+			TestID uuid.UUID
+			N      int
+		}
+		h.DB.WithContext(ctx).Raw(`SELECT a.test_id, count(DISTINCT aa.question_id) AS n FROM attempt_answers aa
+			JOIN student_attempts a ON a.id = aa.attempt_id
+			WHERE a.user_id = ? AND a.test_id IN ? AND aa.selected_option IS NOT NULL GROUP BY a.test_id`, user.ID, testIDs).Scan(&counts)
+		for _, r := range counts {
+			answered[r.TestID] = r.N
+		}
+	}
+	icons := []*uuid.UUID{}
 	out := make([]qbankSubject, 0, len(subs))
 	for _, s := range subs {
 		mods := bySubject[s.ID]
@@ -146,7 +171,15 @@ func (h *QBankHandler) Overview(c *gin.Context) {
 				done++
 			}
 		}
-		out = append(out, qbankSubject{SubjectID: s.ID, Name: s.Name, Completed: done, Total: len(mods), Modules: mods})
+		qa, qt := 0, 0
+		for i := range mods {
+			mods[i].Answered = min(answered[mods[i].TestID], mods[i].MCQCount)
+			qt += mods[i].MCQCount
+			qa += mods[i].Answered
+		}
+		icons = append(icons, s.IconMediaID)
+		out = append(out, qbankSubject{SubjectID: s.ID, Name: s.Name, Completed: done, Total: len(mods), Modules: mods,
+			QuestionsAttempted: qa, QuestionsTotal: qt, IconMediaID: s.IconMediaID})
 	}
-	c.JSON(http.StatusOK, gin.H{"subjects": out})
+	c.JSON(http.StatusOK, gin.H{"subjects": out, "media": iconViews(c, h.DB, icons)})
 }

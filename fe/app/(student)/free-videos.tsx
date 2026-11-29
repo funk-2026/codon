@@ -21,7 +21,7 @@ export default function FreeVideosRoute() {
       <ScreenHeader title="Free videos" />
       <ScrollView contentContainerStyle={{ padding: space.md, gap: space.sm, paddingBottom: space['3xl'] }}>
         {q.isPending ? [0, 1, 2].map((i) => <SkeletonBlock key={i} height={72} radius={radius.lg} />) : q.isError ? <ErrorBanner onRetry={() => void q.refetch()} /> : (q.data ?? []).length === 0 ? (
-          <EmptyState icon={<MonitorPlay size={32} color={color('text/tertiary')} />} title="No free videos yet" description="Free lectures appear here when they are published." />
+          <EmptyState icon={<MonitorPlay size={32} color={color('text/tertiary')} />} title="No free videos yet" description="Free modules appear here when they are published." />
         ) : (
           (q.data ?? []).map((v) => (
             <LectureRow

@@ -7,7 +7,7 @@ export type { SecondaryButtonProps } from './SecondaryButton';
 export { TextButton } from './TextButton';
 export type { TextButtonProps } from './TextButton';
 
-export { Screen, TAB_EDGES } from './Screen';
+export { Screen, TAB_EDGES, READING_MAX_WIDTH, TAB_MAX_WIDTH, tabContentWidth } from './Screen';
 export type { ScreenProps } from './Screen';
 
 export { ScreenHeader } from './ScreenHeader';
@@ -69,3 +69,5 @@ export { usePullRefresh, RefreshPill } from './PullRefresh';
 export { OfflineFrame } from './OfflineBar';
 export { TabHeaderActions } from './TabHeaderActions';
 export { ShortcutCard, ProgressLink, SearchBar, SubjectCard, ProgressStrip, FilterPills, HalfTiles, SubjectTileGrid, ChapterTileGrid, SUBJECT_SKELETON_HEIGHT } from './TabParts';
+export { StructureCardGrid, SortBar, useSortPref, type StructureCard } from './StructureCards';
+export { sortCards, gridColumns, type SortKey } from './structureSort';

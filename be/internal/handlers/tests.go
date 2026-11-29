@@ -709,7 +709,7 @@ func (h *TestHandler) CSVImport(c *gin.Context) {
 	}
 
 	batch := models.CSVImportBatch{
-		TeacherID: teacher.ID, TestID: testID, FileKey: req.FileKey, Status: models.ImportProcessing,
+		TeacherID: teacher.ID, TestID: &testID, FileKey: req.FileKey, Status: models.ImportProcessing,
 		Mode: mode, AllowContentUpdate: req.AllowContentUpdate,
 	}
 	if req.BundleKey != "" {
@@ -719,7 +719,7 @@ func (h *TestHandler) CSVImport(c *gin.Context) {
 		respondErr(c, http.StatusInternalServerError, "internal", "failed to create import batch")
 		return
 	}
-	if err := jobs.EnqueueJob(h.DB, jobs.JobTypeCSVImport, jobs.CSVImportPayload{BatchID: batch.ID, FileKey: req.FileKey, TestID: testID}); err != nil {
+	if err := jobs.EnqueueJob(h.DB, jobs.JobTypeCSVImport, jobs.CSVImportPayload{BatchID: batch.ID, FileKey: req.FileKey, TestID: &testID}); err != nil {
 		respondErr(c, http.StatusInternalServerError, "internal", "failed to enqueue import job")
 		return
 	}
@@ -754,7 +754,7 @@ func (h *TestHandler) CommitCSVImport(c *gin.Context) {
 		return
 	}
 	child := models.CSVImportBatch{
-		TeacherID: parent.TeacherID, TestID: parent.TestID, FileKey: parent.FileKey, BundleKey: parent.BundleKey,
+		TeacherID: parent.TeacherID, TestID: parent.TestID, FileKey: parent.FileKey, BundleKey: parent.BundleKey, CourseID: parent.CourseID, Scope: parent.Scope,
 		Status: models.ImportProcessing, Mode: services.ImportModeCommit, ParentBatchID: &parent.ID, AllowContentUpdate: parent.AllowContentUpdate,
 	}
 	if err := h.DB.WithContext(ctx).Create(&child).Error; err != nil {

@@ -246,7 +246,7 @@ export default function VideoPlayerRoute() {
   const videoNotReady = !loading && !loadError && !accessDenied && !videoUrl;
 
   return (
-    <Screen>
+    <Screen wide>
       {/* Full-screen mode */}
       <View style={styles.fullWrap}>
         {/* Video canvas */}
@@ -316,13 +316,13 @@ export default function VideoPlayerRoute() {
                   disabled={dl.state !== 'idle'}
                   onPress={() => {
                     setDl({ state: 'busy', pct: 0 });
-                    downloadVideo({ id: String(id), title: content?.title ?? 'Lecture', subject: meta?.subject, chapter: meta?.chapter, hlsUrl: videoUrl }, (f) => setDl({ state: 'busy', pct: f }))
+                    downloadVideo({ id: String(id), title: content?.title ?? 'Module', subject: meta?.subject, chapter: meta?.chapter, hlsUrl: videoUrl }, (f) => setDl({ state: 'busy', pct: f }))
                       .then(() => { setDl({ state: 'done', pct: 1 }); show('Downloaded. Find it under Video › Downloaded Videos.', 'success'); })
-                      .catch(() => { setDl({ state: 'idle', pct: 0 }); show('Couldn’t download this lecture. It may not be available offline.', 'error'); });
+                      .catch(() => { setDl({ state: 'idle', pct: 0 }); show('Couldn’t download this module. It may not be available offline.', 'error'); });
                   }}
                   hitSlop={space.xs}
                   accessibilityRole="button"
-                  accessibilityLabel={dl.state === 'done' ? 'Downloaded' : dl.state === 'busy' ? `Downloading, ${Math.round(dl.pct * 100)} percent` : 'Download this lecture'}
+                  accessibilityLabel={dl.state === 'done' ? 'Downloaded' : dl.state === 'busy' ? `Downloading, ${Math.round(dl.pct * 100)} percent` : 'Download this module'}
                   style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 20, minWidth: 40, height: 40, paddingHorizontal: dl.state === 'busy' ? 10 : 0, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 })}
                 >
                   {dl.state === 'done' ? <CheckCircle size={22} color="#fff" weight="fill" /> : <DownloadSimple size={22} color="#fff" />}
@@ -426,12 +426,12 @@ export default function VideoPlayerRoute() {
                 </View>
               ) : null}
 
-              {pdfs ? <LecturePdfDownloads pdfs={pdfs} title={content?.title ?? 'Lecture'} /> : null}
+              {pdfs ? <LecturePdfDownloads pdfs={pdfs} title={content?.title ?? 'Module'} /> : null}
 
               <View style={{ marginTop: space.md }}>
                 <Pressable onPress={() => setReportOpen(true)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
                   <FlagBanner size={20} color={color('text/secondary')} />
-                  <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>Report a problem with this lecture</Text>
+                  <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>Report a problem with this module</Text>
                 </Pressable>
               </View>
 
@@ -485,7 +485,7 @@ export default function VideoPlayerRoute() {
       <ConfirmDialog
         visible={confirmUndo}
         title="Mark as not completed?"
-        message="This lecture will count as not finished again."
+        message="This module will count as not finished again."
         confirmLabel="Mark not completed"
         onCancel={() => setConfirmUndo(false)}
         onConfirm={async () => {
@@ -500,7 +500,7 @@ export default function VideoPlayerRoute() {
       />
       <BottomSheet visible={reportOpen} onClose={() => !reporting && setReportOpen(false)} title="Report a problem" dismissable={!reporting}>
         <View style={{ gap: space.md, paddingBottom: space.lg }}>
-          <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>Tell us what went wrong with this lecture. We note the lecture and the moment you were at.</Text>
+          <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>Tell us what went wrong with this module. We note the module and the moment you were at.</Text>
           <InputField label="What happened?" value={reportNote} onChangeText={setReportNote} multiline maxLength={800} />
           <PrimaryButton
             label="Send"

@@ -70,14 +70,15 @@ func user(g *gorm.DB, phone, name string, role models.UserRole) models.User {
 
 func main() {
 	config.MustLoad()
+	// Checked before connecting: a seed pointed at production must not even migrate it.
+	if config.AppConfig.Env == "production" {
+		log.Fatal("refusing to seed a production database")
+	}
 	must(db.Connect())
 	must(db.AutoMigrateAll())
 	must(db.RunMigrations(db.DB))
 	must(db.SeedAll(db.DB))
 	g := db.DB
-	if config.AppConfig.Env == "production" {
-		log.Fatal("refusing to seed a production database")
-	}
 
 	settings.Init(g)
 	// The features a tester needs switched on: Custom Module with Regular mode and answer-status filters, bookmarks, reports, ratings.

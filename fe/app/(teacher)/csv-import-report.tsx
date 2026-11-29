@@ -9,6 +9,7 @@ import { ApiError } from '@/src/api/client';
 import { commitCSVImport, getCSVImportReport, type GetCSVImportResponse } from '@/src/api/teacher';
 import { track } from '@/src/analytics/track';
 import { ROUTES } from '@/src/navigation/routes';
+import { useContentHub } from '@/src/navigation/useContentHub';
 import { useSafeBack } from '@/src/navigation/useSafeBack';
 
 const POLL_MS = 1200;
@@ -35,6 +36,7 @@ export default function CsvImportReportRoute() {
   const insets = useSafeAreaInsets();
   const { show } = useToast();
   const { batchId, testId } = useLocalSearchParams<{ batchId?: string; testId?: string }>();
+  const contentHub = useContentHub();
 
   const [current, setCurrent] = useState<string | undefined>(batchId);
   const [report, setReport] = useState<GetCSVImportResponse | null>(null);
@@ -170,6 +172,23 @@ export default function CsvImportReportRoute() {
               </View>
             ) : null}
 
+            {(sum?.modules?.length ?? 0) > 0 ? (
+              <View style={{ marginTop: space.lg }}>
+                <Text style={[type['type/overline'], { color: color('text/tertiary'), marginBottom: space.sm }]}>{isValidate ? 'WHERE THE QUESTIONS WILL GO' : 'WHERE THE QUESTIONS WENT'}</Text>
+                <View style={{ gap: space.xs }}>
+                  {sum!.modules!.map((m) => (
+                    <View key={m.test_id} style={{ backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.md, gap: 2 }}>
+                      <Text style={[type['type/body-m-medium'], { color: color('text/primary') }]}>{m.subject} › {m.chapter}</Text>
+                      <Text style={[type['type/caption'], { color: color('text/secondary') }]}>
+                        {m.created ? (isValidate ? 'New QBank module' : 'New QBank module made') : `Added to “${m.title}”`} · {m.status === 'published' ? 'live' : 'draft'}{!isValidate ? ` · ${m.rows} question${m.rows === 1 ? '' : 's'}` : ''}
+                      </Text>
+                      {m.existing ? <Text style={[type['type/caption'], { color: color('semantic/warning') }]}>{m.existing}</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             <Group title="ROWS TO FIX" list={errors} tone="semantic/danger" />
             <Group title="WARNINGS (STILL IMPORTED)" list={warnings} tone="semantic/warning" />
           </>
@@ -189,7 +208,7 @@ export default function CsvImportReportRoute() {
               <SecondaryButton label="Choose a different file" onPress={() => goBack()} />
             </>
           ) : (
-            <PrimaryButton label="Back to the test" onPress={goToTest} />
+            <PrimaryButton label={tid ? 'Back to the test' : 'Done'} onPress={tid ? goToTest : () => router.replace(contentHub)} />
           )}
         </View>
       ) : null}

@@ -1,3 +1,4 @@
+import type { ImportScope } from './teacher';
 import type { MediaMap } from '@/src/rich/ast';
 import { apiFetch, qs } from './client';
 
@@ -69,9 +70,11 @@ export const saveTopicYears = (id: string, rows: { year: string; subtopic: strin
   apiFetch<{ rows: number }>(`/teacher/schema/topics/${id}/years`, { method: 'PUT', body: JSON.stringify({ rows }) });
 
 // ── CR-004 imports ─────────────────────────────────────────────────────────
-export type PulseImportRow = { subject: string; chapter: string; topic: string; subtopic: string; explanation: string; media_id?: string };
-export const importPulse = (courseId: string, rows: PulseImportRow[]) =>
-  apiFetch<{ rows: number; created: number; updated: number }>('/teacher/pulse/import', { method: 'POST', body: JSON.stringify({ course_id: courseId, rows }) });
-export type CardImportRow = { subject: string; chapter: string; topic: string; front: string; back: string; media_id?: string };
-export const importFlashcards = (courseId: string, rows: CardImportRow[]) =>
-  apiFetch<{ cards: number; decks: number; published: boolean }>('/teacher/flashcards/import', { method: 'POST', body: JSON.stringify({ course_id: courseId, rows }) });
+export type PulseImportRow = { subject: string; chapter: string; topic: string; subtopic: string; explanation: string; media_id?: string; image?: string };
+/** CR6 additions shared by the Pulse and Flashcard uploads: the scope and the images ZIP. */
+export type BulkOptions = { scope?: ImportScope; bundle_key?: string };
+export const importPulse = (courseId: string, rows: PulseImportRow[], opts: BulkOptions = {}) =>
+  apiFetch<{ rows: number; created: number; updated: number; skipped?: string[] }>('/teacher/pulse/import', { method: 'POST', body: JSON.stringify({ course_id: courseId, rows, ...opts }) });
+export type CardImportRow = { subject: string; chapter: string; topic: string; front: string; back: string; media_id?: string; front_image?: string; back_image?: string };
+export const importFlashcards = (courseId: string, rows: CardImportRow[], opts: BulkOptions = {}) =>
+  apiFetch<{ cards: number; decks: number; published: boolean; skipped?: string[] }>('/teacher/flashcards/import', { method: 'POST', body: JSON.stringify({ course_id: courseId, rows, ...opts }) });

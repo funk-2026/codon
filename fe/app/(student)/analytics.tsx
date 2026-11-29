@@ -13,8 +13,8 @@ import { ROUTES } from '@/src/navigation/routes';
 
 const DAYS = 14;
 const ALL_AREAS = [...ANALYSIS_AREAS, ...EXTRA_AREAS];
-const UNIT: Record<AnalysisArea, string> = { schema: 'topics', qbank: 'modules solved', tests: 'tests taken', video: 'lectures completed', pulse: 'items read', flashcards: 'cards reviewed' };
-const DONE_VERB: Record<AnalysisArea, string> = { schema: 'mark a topic Confident', qbank: 'finish a QBank module', tests: 'finish a test', video: 'complete a lecture', pulse: 'read a Pulse item', flashcards: 'review a flashcard' };
+const UNIT: Record<AnalysisArea, string> = { schema: 'topics', qbank: 'modules solved', tests: 'tests taken', video: 'modules completed', pulse: 'items read', flashcards: 'cards reviewed' };
+const DONE_VERB: Record<AnalysisArea, string> = { schema: 'mark a topic Confident', qbank: 'finish a QBank module', tests: 'finish a test', video: 'complete a module', pulse: 'read a Pulse item', flashcards: 'review a flashcard' };
 
 /**
  * One daily graph for an area, reached from Home. QBank and Test series count submitted tests per day.
