@@ -3,18 +3,18 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { CaretLeft, Cards, ClipboardText, FileText, Lightbulb, Plus, PlayCircle, WarningCircle } from 'phosphor-react-native';
 import { useSafeBack } from '@/src/navigation/useSafeBack';
-import { BottomSheet, ConfirmDialog, EmptyState, SegmentedControl, SkeletonBlock, StatusBadge, TextButton, type BadgeStatus, Screen, TAB_EDGES } from '@/src/components';
+import { BottomSheet, ConfirmDialog, EmptyState, RowButton, SegmentedControl, SkeletonBlock, StatusBadge, TextButton, type BadgeStatus, Screen, TAB_EDGES } from '@/src/components';
 import { TreeToolbar } from '@/src/screens/CurriculumTree';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { ManageAllBanner } from '@/src/teacher/ManageAllBanner';
 import { filterItems, STATUS_LABEL, type ItemStatus, type ItemType, type Segment, type TeacherItem } from '@/src/teacher/items';
 import { useTeacherItems } from '@/src/teacher/useTeacherItems';
 import { ROUTES } from '@/src/navigation/routes';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/src/api/client';
 import { submitContentForReview, submitTestForReview } from '@/src/api/teacher';
 import { submitBrainHack } from '@/src/api/discover';
-import { submitDeck } from '@/src/api/flashcardsTeacher';
+import { deleteDeck, submitDeck } from '@/src/api/flashcardsTeacher';
 import { bulkSummary, submitAll } from '@/src/teacher/bulkSubmit';
 import { useToast } from '@/src/components';
 import { shadow } from '@/src/theme/elevation';
@@ -148,6 +148,22 @@ export function ContentHome({ embedded = false }: { embedded?: boolean }) {
 
   const qc = useQueryClient();
   const { show } = useToast();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  // CR7: Delete on decks is for the Teacher panel only (admins open this hub as All content).
+  const canDeleteDecks = !embedded && !isAdmin;
+  const [deckToDelete, setDeckToDelete] = useState<TeacherItem | null>(null);
+  const removeDeck = useMutation({
+    mutationFn: (id: string) => deleteDeck(id),
+    onSuccess: () => {
+      setDeckToDelete(null);
+      void qc.invalidateQueries({ queryKey: ['teacher'] });
+      void qc.invalidateQueries({ queryKey: ['decks'] });
+      void itemsQuery.refetch();
+      show('Deck deleted', 'success');
+    },
+    onError: (e) => show(e instanceof ApiError ? e.message : 'Couldn’t delete the deck.', 'error'),
+  });
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const drafts = shown.filter((i) => i.status === 'draft');
@@ -215,7 +231,7 @@ export function ContentHome({ embedded = false }: { embedded?: boolean }) {
         </View>
       ) : segment === 'decks' ? (
         <View style={{ paddingHorizontal: space.md, marginTop: space.xs, alignItems: 'flex-start' }}>
-          <TextButton label="Upload flashcards by CSV" onPress={() => router.push(ROUTES.teacher.flashcardImport)} />
+          <TextButton label="Upload flashcards by CSV" onPress={() => router.push(isAdmin ? ROUTES.admin.flashcardImport : ROUTES.teacher.flashcardImport)} />
         </View>
       ) : null}
       <View style={{ paddingHorizontal: space.md, marginTop: space.sm }}>
@@ -258,32 +274,42 @@ export function ContentHome({ embedded = false }: { embedded?: boolean }) {
         ) : (
           shown.map((item) => {
             const Icon = ICON[item.type];
+            const deletable = canDeleteDecks && item.type === 'Deck';
             return (
-              <Pressable
-                key={item.id}
-                onPress={() => open(item)}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.title}. ${STATUS_LABEL[item.status]}`}
-                style={({ pressed }) => [
-                  { backgroundColor: color('bg/surface'), borderRadius: radius.md, padding: space.sm, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.94 : 1 },
-                  shadow(),
-                ]}
-              >
-                <View style={{ width: 40, height: 40, borderRadius: radius.sm, backgroundColor: color('accent/tint'), alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon size={22} color={color('accent/default')} />
-                </View>
-                <View style={{ flex: 1, marginLeft: space.sm }}>
-                  <Text style={[type['type/h3'], { color: color('text/primary') }]} numberOfLines={2}>{item.title}</Text>
-                  <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: 2 }]} numberOfLines={1}>
-                    {item.breadcrumb}{item.rating ? ` · ★ ${item.rating.avg.toFixed(1)} (${item.rating.count})` : ''}
-                  </Text>
-                </View>
-                <StatusBadge status={BADGE[item.status]} label={STATUS_LABEL[item.status]} />
-              </Pressable>
+              <View key={item.id} style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', paddingRight: deletable ? space.sm : 0 }, shadow()]}>
+                <Pressable
+                  onPress={() => open(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.title}. ${STATUS_LABEL[item.status]}`}
+                  style={({ pressed }) => [{ flex: 1, padding: space.sm, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.94 : 1 }]}
+                >
+                  <View style={{ width: 40, height: 40, borderRadius: radius.sm, backgroundColor: color('accent/tint'), alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon size={22} color={color('accent/default')} />
+                  </View>
+                  <View style={{ flex: 1, marginLeft: space.sm }}>
+                    <Text style={[type['type/h3'], { color: color('text/primary') }]} numberOfLines={2}>{item.title}</Text>
+                    <Text style={[type['type/caption'], { color: color('text/tertiary'), marginTop: 2 }]} numberOfLines={1}>
+                      {item.breadcrumb}{item.rating ? ` · ★ ${item.rating.avg.toFixed(1)} (${item.rating.count})` : ''}
+                    </Text>
+                  </View>
+                  <StatusBadge status={BADGE[item.status]} label={STATUS_LABEL[item.status]} />
+                </Pressable>
+                {deletable ? <RowButton label="Delete" tone="danger" accessibilityLabel={`Delete ${item.title}`} onPress={() => setDeckToDelete(item)} /> : null}
+              </View>
             );
           })
         )}
       </ScrollView>
+      <ConfirmDialog
+        visible={!!deckToDelete}
+        title="Delete this deck and its cards?"
+        message={`“${deckToDelete?.title ?? ''}” (${deckToDelete?.breadcrumb ?? ''}) is removed for everyone, with students’ progress on it. This can’t be undone.`}
+        confirmLabel="Delete"
+        tone="danger"
+        loading={removeDeck.isPending}
+        onConfirm={() => deckToDelete && removeDeck.mutate(deckToDelete.id)}
+        onCancel={() => setDeckToDelete(null)}
+      />
       <BottomSheet visible={chooseOpen} onClose={() => setChooseOpen(false)} title="New test">
         <View style={{ gap: space.xs }}>
           {TEST_CHOICES.map((o) => (

@@ -58,6 +58,53 @@ func canManageAllTests(u *models.User) bool {
 	return u != nil && (u.Role == models.RoleAdmin || u.CanManageAllContent)
 }
 
+// deleteTestCascade removes a test and everything that hangs off it: attempts and their answers, import batches,
+// questions, registrations, opens, bookmarks, reports and ratings. Its series (if any) is left alone.
+func deleteTestCascade(tx *gorm.DB, test *models.Test) error {
+	if err := tx.Where(
+		"attempt_id IN (?)",
+		tx.Model(&models.StudentAttempt{}).Select("id").Where("test_id = ?", test.ID),
+	).Delete(&models.AttemptAnswer{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("test_id = ?", test.ID).Delete(&models.StudentAttempt{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where(
+		"batch_id IN (?)",
+		tx.Model(&models.CSVImportBatch{}).Select("id").Where("test_id = ?", test.ID),
+	).Delete(&models.CSVImportRowError{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("test_id = ?", test.ID).Delete(&models.CSVImportBatch{}).Error; err != nil {
+		return err
+	}
+	var qids []uuid.UUID
+	if err := tx.Model(&models.Question{}).Where("test_id = ?", test.ID).Pluck("id", &qids).Error; err != nil {
+		return err
+	}
+	for _, qid := range qids {
+		if err := services.DeleteQuestionCascade(tx, qid, test.ID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Where("test_id = ?", test.ID).Delete(&models.TestQuestion{}).Error; err != nil {
+		return err
+	}
+	// Tables that point at the test without a foreign key.
+	for _, t := range []string{"test_registrations", "custom_module_opens", "custom_test_requests"} {
+		if err := tx.Exec("DELETE FROM "+t+" WHERE test_id = ?", test.ID).Error; err != nil {
+			return err
+		}
+	}
+	for _, t := range []string{"bookmarks", "content_reports", "ratings"} {
+		if err := tx.Exec("DELETE FROM "+t+" WHERE item_type = 'test' AND item_id = ?", test.ID).Error; err != nil {
+			return err
+		}
+	}
+	return tx.Delete(test).Error
+}
+
 // ListTests godoc
 //
 //	@Summary		List published tests
@@ -918,40 +965,7 @@ func (h *TestHandler) DeleteTest(c *gin.Context) {
 	}
 
 	err := h.DB.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where(
-			"attempt_id IN (?)",
-			tx.Model(&models.StudentAttempt{}).Select("id").Where("test_id = ?", test.ID),
-		).Delete(&models.AttemptAnswer{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("test_id = ?", test.ID).Delete(&models.StudentAttempt{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where(
-			"batch_id IN (?)",
-			tx.Model(&models.CSVImportBatch{}).Select("id").Where("test_id = ?", test.ID),
-		).Delete(&models.CSVImportRowError{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("test_id = ?", test.ID).Delete(&models.CSVImportBatch{}).Error; err != nil {
-			return err
-		}
-		var qids []uuid.UUID
-		tx.Model(&models.Question{}).Where("test_id = ?", test.ID).Pluck("id", &qids)
-		for _, qid := range qids {
-			if err := services.DeleteQuestionCascade(tx, qid, test.ID); err != nil {
-				return err
-			}
-		}
-		if err := tx.Where("test_id = ?", test.ID).Delete(&models.TestQuestion{}).Error; err != nil {
-			return err
-		}
-		for _, t := range []string{"bookmarks", "content_reports", "ratings"} {
-			if err := tx.Exec("DELETE FROM "+t+" WHERE item_type = 'test' AND item_id = ?", test.ID).Error; err != nil {
-				return err
-			}
-		}
-		return tx.Delete(&test).Error
+		return deleteTestCascade(tx, &test)
 	})
 	if err != nil {
 		respondErr(c, http.StatusInternalServerError, "internal", "failed to delete test")

@@ -20,6 +20,7 @@ export { CollapsingHeader, useCollapsingHeader } from './CollapsingHeader';
 export type { CollapsingHeaderProps, CollapsingHeaderState } from './CollapsingHeader';
 
 export { ConfirmDialog } from './ConfirmDialog';
+export { RowButton } from './RowButton';
 export type { ConfirmDialogProps } from './ConfirmDialog';
 
 export { SegmentedControl } from './SegmentedControl';

@@ -203,6 +203,13 @@ func Register(api *gin.RouterGroup, d *Deps) {
 		adminExams.POST("/:id/results-at", d.Exams.SetResultsAt)
 		adminExams.POST("/:id/rescore", d.Exams.RescoreExam)
 	}
+	// CR7: the Test Series screen's test list, Edit and Delete (admin only).
+	seriesTests := api.Group("/admin/series-tests").Use(auth).Use(middleware.RequireRole(models.RoleAdmin))
+	{
+		seriesTests.GET("", d.Exams.AdminSeriesTests)
+		seriesTests.PATCH("/:id", d.Exams.AdminUpdateSeriesTest)
+		seriesTests.DELETE("/:id", d.Exams.AdminDeleteSeriesTest)
+	}
 
 	attempts := api.Group("/attempts").Use(auth).Use(middleware.RequireRole(models.RoleStudent, models.RoleAdmin))
 	{

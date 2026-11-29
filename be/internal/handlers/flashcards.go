@@ -222,22 +222,32 @@ func (h *FlashcardHandler) DeleteDeck(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !deckEditable(d) {
-		respondErr(c, http.StatusConflict, "locked", "approved or published decks can't be deleted")
-		return
-	}
-	h.DB.Transaction(func(tx *gorm.DB) error {
+	// CR7: a teacher can delete a deck in any status (Draft, In review, Approved, Live), after the app asks to confirm.
+	// The cards and every student's progress on them go with it.
+	err := h.DB.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
 		var ids []uuid.UUID
-		tx.Model(&models.Flashcard{}).Where("deck_id = ?", d.ID).Pluck("id", &ids)
+		if err := tx.Model(&models.Flashcard{}).Where("deck_id = ?", d.ID).Pluck("id", &ids).Error; err != nil {
+			return err
+		}
 		for _, id := range ids {
 			media.DeleteRefs(tx, "flashcard", id)
 			items.Cleanup(tx, items.Flashcard, id)
-			tx.Where("card_id = ?", id).Delete(&models.FlashcardState{})
 		}
-		tx.Where("deck_id = ?", d.ID).Delete(&models.Flashcard{})
+		if len(ids) > 0 {
+			if err := tx.Where("card_id IN ?", ids).Delete(&models.FlashcardState{}).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Where("deck_id = ?", d.ID).Delete(&models.Flashcard{}).Error; err != nil {
+			return err
+		}
 		items.Cleanup(tx, items.FlashcardDeck, d.ID)
 		return tx.Delete(d).Error
 	})
+	if err != nil {
+		respondErr(c, http.StatusInternalServerError, "internal", "could not delete the deck")
+		return
+	}
 	c.JSON(http.StatusOK, messageResponse{Message: "deck deleted"})
 }
 
