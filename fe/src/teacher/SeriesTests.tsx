@@ -67,8 +67,8 @@ export function SeriesTests({ courseId, series }: { courseId: string; series: Se
                   {SERIES_TYPE_LABEL[seriesTypeOf(t.kind)]} | {inSeries}{status !== 'published' ? ` · ${STATUS_LABEL[status]}` : ''}
                 </Text>
               </View>
-              <RowButton label="Edit" accessibilityLabel={`Edit ${t.title}`} onPress={() => setEditing(t)} />
-              <RowButton label="Delete" tone="danger" accessibilityLabel={`Delete ${t.title}`} onPress={() => setToDelete(t)} />
+              <RowButton icon="edit" label={`Edit ${t.title}`} onPress={() => setEditing(t)} />
+              <RowButton icon="delete" label={`Delete ${t.title}`} onPress={() => setToDelete(t)} />
             </View>
           );
         })

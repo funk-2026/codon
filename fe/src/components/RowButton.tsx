@@ -1,39 +1,40 @@
-import { Pressable, Text } from 'react-native';
+import { Pressable } from 'react-native';
+import { PencilSimple, Trash } from 'phosphor-react-native';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
+const ICONS = { edit: PencilSimple, delete: Trash } as const;
+
 /**
- * A small filled button that sits at the end of a list row ("Edit", "Delete"). The tap area is at least 44 points
- * high even though the pill looks smaller.
+ * An icon button at the end of a list row: a pencil for Edit, a bin for Delete. The tap area is 44 points;
+ * `label` is what screen readers say ("Delete Neural tube defects").
  */
-export function RowButton({ label, onPress, tone = 'neutral', accessibilityLabel, disabled }: {
+export function RowButton({ icon, label, onPress, disabled }: {
+  icon: keyof typeof ICONS;
   label: string;
   onPress: () => void;
-  tone?: 'neutral' | 'danger';
-  accessibilityLabel?: string;
   disabled?: boolean;
 }) {
-  const { color, type, space, radius } = useTheme();
-  const danger = tone === 'danger';
+  const { color, radius } = useTheme();
+  const danger = icon === 'delete';
+  const Icon = ICONS[icon];
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
-      hitSlop={{ top: 8, bottom: 8 }}
       style={({ pressed }) => ({
-        minHeight: 36,
-        minWidth: 64,
-        paddingHorizontal: space.sm,
-        borderRadius: radius.sm,
+        width: 44,
+        height: 44,
+        borderRadius: radius.md,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: danger ? color('semantic/danger') : color('accent/tint'),
-        opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
+        backgroundColor: danger ? color('semantic/danger-tint') : color('accent/tint'),
+        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
       })}
     >
-      <Text style={[type['type/body-m-medium'], { color: danger ? '#FFFFFF' : color('accent/default') }]}>{label}</Text>
+      <Icon size={22} color={danger ? color('semantic/danger') : color('accent/default')} weight="bold" />
     </Pressable>
   );
 }

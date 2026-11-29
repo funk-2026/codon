@@ -150,8 +150,6 @@ export function ContentHome({ embedded = false }: { embedded?: boolean }) {
   const { show } = useToast();
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
-  // CR7: Delete on decks is for the Teacher panel only (admins open this hub as All content).
-  const canDeleteDecks = !embedded && !isAdmin;
   const [deckToDelete, setDeckToDelete] = useState<TeacherItem | null>(null);
   const removeDeck = useMutation({
     mutationFn: (id: string) => deleteDeck(id),
@@ -274,7 +272,7 @@ export function ContentHome({ embedded = false }: { embedded?: boolean }) {
         ) : (
           shown.map((item) => {
             const Icon = ICON[item.type];
-            const deletable = canDeleteDecks && item.type === 'Deck';
+            const deletable = item.type === 'Deck'; // CR7: Delete on every deck row, teachers and admins
             return (
               <View key={item.id} style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', paddingRight: deletable ? space.sm : 0 }, shadow()]}>
                 <Pressable
@@ -294,7 +292,7 @@ export function ContentHome({ embedded = false }: { embedded?: boolean }) {
                   </View>
                   <StatusBadge status={BADGE[item.status]} label={STATUS_LABEL[item.status]} />
                 </Pressable>
-                {deletable ? <RowButton label="Delete" tone="danger" accessibilityLabel={`Delete ${item.title}`} onPress={() => setDeckToDelete(item)} /> : null}
+                {deletable ? <RowButton icon="delete" label={`Delete ${item.title}`} onPress={() => setDeckToDelete(item)} /> : null}
               </View>
             );
           })

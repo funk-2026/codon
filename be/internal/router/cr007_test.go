@@ -33,6 +33,15 @@ func TestTeacherDeletesLiveDeck(t *testing.T) {
 	if decks != 0 || cards != 0 {
 		t.Fatalf("deck and cards removed: %d decks, %d cards", decks, cards)
 	}
+
+	// Admins can delete any teacher's deck and Pulse item too.
+	d2 := str(e.mustDo(201, "POST", "/teacher/flashcard-decks", &e.w.Teacher, map[string]interface{}{
+		"title": "Second deck", "course_id": e.w.Course.ID.String(), "requires_subscription": false}), "id")
+	e.mustDo(200, "DELETE", "/teacher/flashcard-decks/"+d2, &e.w.Admin, nil)
+	p := e.mustDo(201, "POST", "/teacher/pulse", &e.w.Teacher, map[string]interface{}{
+		"course_id": e.w.Course.ID.String(), "subject_id": e.w.Subject.ID.String(), "chapter_id": e.w.Chapter.ID.String(),
+		"title": "Mitochondria", "body": "Powerhouse of the cell, makes ATP."})
+	e.mustDo(200, "DELETE", "/teacher/pulse/"+str(p, "id"), &e.w.Admin, nil)
 }
 
 // CR7: the admin Test Series list filters by course, edits name/type/series, and deletes one test (even a live one

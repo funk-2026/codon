@@ -18,7 +18,7 @@ import { filterPulse, pulseSubjectChips } from './pulseFilter';
 
 /**
  * CR7: the Pulse tab opens this list, laid out like the Flashcard list: working course, chips, search by title,
- * "Upload pulse by CSV", and one row per item. Tap a row to edit it. Delete (after a confirm) is Teacher panel only.
+ * "Upload pulse by CSV", and one row per item. Tap a row to edit it. Delete asks to confirm (teachers and admins).
  * Pulse items have no review status (they go live when added), so the chips filter by subject.
  */
 export function PulseList() {
@@ -98,7 +98,7 @@ export function PulseList() {
           <>
             <Text style={[type['type/overline'], { color: color('text/tertiary') }]}>{shown.length} ITEM{shown.length === 1 ? '' : 'S'}</Text>
             {shown.map((p) => (
-              <View key={p.id} style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', paddingRight: isAdmin ? 0 : space.sm }, shadow()]}>
+              <View key={p.id} style={[{ backgroundColor: color('bg/surface'), borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', paddingRight: space.sm }, shadow()]}>
                 <Pressable
                   onPress={() => openEditor(p.id)}
                   accessibilityRole="button"
@@ -115,7 +115,7 @@ export function PulseList() {
                     </Text>
                   </View>
                 </Pressable>
-                {isAdmin ? null : <RowButton label="Delete" tone="danger" accessibilityLabel={`Delete ${p.title}`} onPress={() => setToDelete(p)} />}
+                <RowButton icon="delete" label={`Delete ${p.title}`} onPress={() => setToDelete(p)} />
               </View>
             ))}
           </>

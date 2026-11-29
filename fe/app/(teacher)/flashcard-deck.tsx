@@ -375,11 +375,10 @@ export default function FlashcardDeckRoute() {
             ) : null}
             {editable && detailsDirty ? <Text style={[type['type/caption'], { color: color('text/secondary') }]}>Save the details first.</Text> : null}
             {deck.status === 'approved' ? <PrimaryButton label={scheduledAt ? 'Change or cancel the schedule' : 'Publish'} onPress={() => setPublishOpen(true)} loading={busy === 'publish'} /> : null}
-            {editable ? (
-              <View style={{ alignItems: 'center' }}>
-                <TextButton label="Delete deck" onPress={() => setConfirmDeleteDeck(true)} />
-              </View>
-            ) : null}
+            {/* CR7: a deck can be deleted in any status (Draft, In review, Approved, Live), after a confirm. */}
+            <View style={{ alignItems: 'center' }}>
+              <TextButton label="Delete deck" onPress={() => setConfirmDeleteDeck(true)} />
+            </View>
           </View>
         ) : null}
       </ScrollView>
@@ -401,8 +400,10 @@ export default function FlashcardDeckRoute() {
         </View>
       </BottomSheet>
 
-      <BottomSheet visible={confirmDeleteDeck} onClose={() => setConfirmDeleteDeck(false)} title="Delete this deck?" dismissable={busy !== 'deldeck'}>
-        <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>The deck and all its cards are removed permanently.</Text>
+      <BottomSheet visible={confirmDeleteDeck} onClose={() => setConfirmDeleteDeck(false)} title="Delete this deck and its cards?" dismissable={busy !== 'deldeck'}>
+        <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>
+          {deck?.status === 'published' ? 'This deck is live. ' : ''}The deck and all its cards are removed for everyone, with students’ progress on it. This can’t be undone.
+        </Text>
         <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.lg }}>
           <SecondaryButton label="Cancel" onPress={() => setConfirmDeleteDeck(false)} style={{ flex: 1 }} />
           <PrimaryButton label="Delete" onPress={removeDeck} loading={busy === 'deldeck'} style={{ flex: 1 }} />

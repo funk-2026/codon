@@ -1,6 +1,6 @@
 import { PulseList } from '@/src/study/PulseList';
 
-/** CR7: the same list as teachers see, without Delete (Delete is for the Teacher panel only). */
+/** CR7: the same Pulse list teachers see, with Delete. */
 export default function AdminPulseItemsRoute() {
   return <PulseList />;
 }
