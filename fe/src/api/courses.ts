@@ -24,6 +24,8 @@ export type Chapter = {
   topics?: Topic[];
   /** Content types switched off for this chapter in Course Structure (hidden from students). */
   hidden_types?: ContentSwitch[];
+  /** The chapter's round icon (CR6); resolve it through the curriculum's media map. */
+  icon_media_id?: string | null;
 };
 
 /** The four content types an admin can switch off per subject or chapter. */
@@ -45,10 +47,14 @@ export type Subject = {
   chapters: Chapter[];
   /** Content types switched off for the whole subject. */
   hidden_types?: ContentSwitch[];
+  /** The subject's round icon (CR6). */
+  icon_media_id?: string | null;
 };
 
 export type CurriculumResponse = {
   course: Course & { subjects: Subject[] };
+  /** Subject and chapter icons by media id (CR6). */
+  media?: import('@/src/rich/ast').MediaMap;
 };
 
 /** GET /api/v1/courses/:id/curriculum */

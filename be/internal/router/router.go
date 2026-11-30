@@ -203,6 +203,13 @@ func Register(api *gin.RouterGroup, d *Deps) {
 		adminExams.POST("/:id/results-at", d.Exams.SetResultsAt)
 		adminExams.POST("/:id/rescore", d.Exams.RescoreExam)
 	}
+	// CR7: the Test Series screen's test list, Edit and Delete (admin only).
+	seriesTests := api.Group("/admin/series-tests").Use(auth).Use(middleware.RequireRole(models.RoleAdmin))
+	{
+		seriesTests.GET("", d.Exams.AdminSeriesTests)
+		seriesTests.PATCH("/:id", d.Exams.AdminUpdateSeriesTest)
+		seriesTests.DELETE("/:id", d.Exams.AdminDeleteSeriesTest)
+	}
 
 	attempts := api.Group("/attempts").Use(auth).Use(middleware.RequireRole(models.RoleStudent, models.RoleAdmin))
 	{
@@ -227,6 +234,7 @@ func Register(api *gin.RouterGroup, d *Deps) {
 		teacher.PATCH("/questions/:id", d.Tests.UpdateQuestion)
 		teacher.DELETE("/questions/:id", d.Tests.DeleteQuestion)
 		teacher.POST("/tests/:id/csv-import", d.Tests.CSVImport)
+		teacher.POST("/qbank/import", d.Tests.ScopedQBankImport)
 		teacher.POST("/csv-imports/:id/commit", d.Tests.CommitCSVImport)
 		teacher.GET("/csv-imports/:id", d.Tests.GetCSVImport)
 		teacher.GET("/csv-template", d.Tests.CSVTemplate)
@@ -238,6 +246,7 @@ func Register(api *gin.RouterGroup, d *Deps) {
 		teacher.POST("/pulse/import", d.Study.TeacherPulseImport)
 		teacher.POST("/flashcards/import", d.Cards.ImportCards)
 		teacher.PUT("/structure/:kind/:id/expected", d.Curr.SetExpected)
+		teacher.PUT("/structure/:kind/:id/icon", d.Curr.SetIcon)
 		teacher.POST("/schema/import", d.Study.AdminSchemaImport)
 		teacher.GET("/schema/topics", d.Study.ManageSchemaList)
 		teacher.POST("/schema/topics", d.Study.ManageSchemaCreate)

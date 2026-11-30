@@ -43,6 +43,10 @@ export function BottomSheet({ visible, onClose, title, children, maxHeightPct = 
             backgroundColor: color('bg/surface'),
             borderTopLeftRadius: radius.lg,
             borderTopRightRadius: radius.lg,
+            // On a tablet the sheet is a centred card rather than a full-width strip.
+            width: '100%',
+            maxWidth: 600,
+            alignSelf: 'center',
             paddingTop: space.sm,
             paddingBottom: androidLift.overlap > 0 ? space.md : space.lg + insets.bottom,
             maxHeight: `${Math.round(maxHeightPct * 100)}%`,

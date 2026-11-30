@@ -320,6 +320,7 @@ func (h *CurriculumHandler) GetCurriculum(c *gin.Context) {
 			Expected:     chap.ExpectedQuestions,
 			Topics:       nonNilTopics(topicsByChapter[chap.ID]),
 			HiddenTypes:  nonNilStrings(chap.HiddenTypes),
+			IconMediaID:  chap.IconMediaID,
 		})
 	}
 
@@ -336,15 +337,25 @@ func (h *CurriculumHandler) GetCurriculum(c *gin.Context) {
 			Expected:    sub.ExpectedQuestions,
 			Chapters:    chaps,
 			HiddenTypes: nonNilStrings(sub.HiddenTypes),
+			IconMediaID: sub.IconMediaID,
 		}
 	}
 
+	// Subject and chapter icons (CR6), resolved in one query.
+	var iconIDs []*uuid.UUID
+	for _, sub := range subjects {
+		iconIDs = append(iconIDs, sub.IconMediaID)
+	}
+	for _, chap := range chapters {
+		iconIDs = append(iconIDs, chap.IconMediaID)
+	}
 	c.JSON(http.StatusOK, curriculumResponse{
 		Course: curriculumCourseView{
 			ID:       course.ID,
 			Name:     course.Name,
 			Subjects: subjectViews,
 		},
+		Media: iconViews(c, h.DB, iconIDs),
 	})
 }
 
@@ -399,6 +410,7 @@ type curriculumChapterView struct {
 	Expected     *int      `json:"expected"`
 	// HiddenTypes: content types switched off for this chapter (Course Structure switches).
 	HiddenTypes []string              `json:"hidden_types"`
+	IconMediaID *uuid.UUID            `json:"icon_media_id,omitempty"`
 	Topics      []curriculumTopicView `json:"topics"`
 }
 
@@ -409,6 +421,7 @@ type curriculumSubjectView struct {
 	Expected   *int      `json:"expected"`
 	// HiddenTypes: content types switched off for the whole subject.
 	HiddenTypes []string                `json:"hidden_types"`
+	IconMediaID *uuid.UUID              `json:"icon_media_id,omitempty"`
 	Chapters    []curriculumChapterView `json:"chapters"`
 }
 
@@ -420,6 +433,8 @@ type curriculumCourseView struct {
 
 type curriculumResponse struct {
 	Course curriculumCourseView `json:"course"`
+	// Media resolves subject and chapter icons (CR6).
+	Media map[string]media.View `json:"media"`
 }
 
 // ── Courses, and removing empty subjects and chapters ────────────────────────

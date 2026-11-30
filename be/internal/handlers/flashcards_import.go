@@ -9,6 +9,7 @@ import (
 	"codon-backend/internal/media"
 	"codon-backend/internal/middleware"
 	"codon-backend/internal/models"
+	"codon-backend/internal/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -22,12 +23,15 @@ type cardImportRow struct {
 	Front   string  `json:"front"`
 	Back    string  `json:"back"`
 	MediaID *string `json:"media_id"` // a flashcard_image shown under the back text
+	// FrontImage / BackImage are file names in the uploaded ZIP (CR6).
+	FrontImage string `json:"front_image"`
+	BackImage  string `json:"back_image"`
 }
 
 // ImportCards godoc
 //
-//	@Summary		Import flashcards from the CSV (Course, Subject, Chapter, Topic, Front, Back, Back image)
-//	@Description	Cards are grouped into one deck per chapter and topic (named after the topic, or the chapter when there is no topic). Subject, chapter and topic must be in Course Structure. An admin's import is published at once; a teacher's stays a draft to send for review. Nothing is saved when a row is wrong.
+//	@Summary		Import flashcards from the CSV (Subject, Chapter, Topic, Front, Back, Front image, Back image)
+//	@Description	One format for admin and teacher, columns matched by header. Cards are grouped into one deck per chapter and topic (named after the topic, or the chapter when there is no topic). Subject, chapter and topic must be in Course Structure. Images come from a ZIP (bundle_key) like a QBank upload. Rows outside the chosen scope, or with a problem, are skipped and listed; the good rows are saved. An admin's import is published at once; a teacher's stays a draft to send for review.
 //	@Tags			Flashcards
 //	@Security		BearerAuth
 //	@Router			/api/v1/teacher/flashcards/import [post]
@@ -36,6 +40,7 @@ func (h *FlashcardHandler) ImportCards(c *gin.Context) {
 	var r struct {
 		CourseID string          `json:"course_id"`
 		Rows     []cardImportRow `json:"rows"`
+		bulkOptions
 	}
 	if c.ShouldBindJSON(&r) != nil {
 		respondErr(c, http.StatusBadRequest, "bad_request", "bad body")
@@ -55,6 +60,24 @@ func (h *FlashcardHandler) ImportCards(c *gin.Context) {
 		return
 	}
 	st := loadStructure(h.DB, course)
+	imgs, bad := newBundleImages(c, h.DB, user, r.BundleKey, "flashcard_image")
+	if bad != "" {
+		respondErr(c, http.StatusUnprocessableEntity, "bad_zip", bad)
+		return
+	}
+	withImage := func(text, name string) (string, string) {
+		if strings.TrimSpace(name) == "" {
+			return text, ""
+		}
+		id, why := imgs.id(name)
+		if why != "" {
+			return text, why
+		}
+		if text != "" {
+			text += "\n\n"
+		}
+		return text + "![](media:" + id.String() + ")", ""
+	}
 	type ready struct {
 		subject models.Subject
 		chapter models.Chapter
@@ -68,11 +91,18 @@ func (h *FlashcardHandler) ImportCards(c *gin.Context) {
 		s, ch, t, msg := st.find(row.Subject, row.Chapter, row.Topic)
 		front, back := strings.TrimSpace(row.Front), strings.TrimSpace(row.Back)
 		mid, _, idOK := optUUID(row.MediaID)
+		hasFront, hasBack := strings.TrimSpace(row.FrontImage) != "", strings.TrimSpace(row.BackImage) != ""
 		switch {
 		case msg != "":
 			problems = append(problems, rowProblem(i, msg))
-		case front == "" || (back == "" && mid == nil):
+		case !r.inScope(s.ID, ch.ID):
+			problems = append(problems, rowProblem(i, s.Name+" › "+ch.Name+" is "+services.OutOfScopeMsg))
+		case (front == "" && !hasFront) || (back == "" && mid == nil && !hasBack):
 			problems = append(problems, rowProblem(i, "Front and Back are needed"))
+		case hasFront && !imgs.has(row.FrontImage):
+			problems = append(problems, rowProblem(i, "image "+row.FrontImage+" is not in the ZIP"))
+		case hasBack && !imgs.has(row.BackImage):
+			problems = append(problems, rowProblem(i, "image "+row.BackImage+" is not in the ZIP"))
 		case utf8.RuneCountInString(front) > 2000 || utf8.RuneCountInString(back) > 6000:
 			problems = append(problems, rowProblem(i, "Front (2000) or Back (6000 characters) is too long"))
 		case !idOK:
@@ -88,14 +118,20 @@ func (h *FlashcardHandler) ImportCards(c *gin.Context) {
 				}
 				back += "![](media:" + mid.String() + ")"
 			}
+			var why string
+			if front, why = withImage(front, row.FrontImage); why != "" {
+				problems = append(problems, rowProblem(i, why))
+				break
+			}
+			if back, why = withImage(back, row.BackImage); why != "" {
+				problems = append(problems, rowProblem(i, why))
+				break
+			}
 			rows = append(rows, ready{s, ch, t, front, back})
 		}
-		if len(problems) >= 50 {
-			break
-		}
 	}
-	if len(problems) > 0 {
-		respondErr(c, http.StatusUnprocessableEntity, "invalid_rows", "fix these rows and upload again", problems)
+	if len(rows) == 0 {
+		respondErr(c, http.StatusUnprocessableEntity, "invalid_rows", "no row could be imported; fix these rows and upload again", problems)
 		return
 	}
 	isAdmin := user.Role == models.RoleAdmin
@@ -164,5 +200,5 @@ func (h *FlashcardHandler) ImportCards(c *gin.Context) {
 		respondService(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"cards": cards, "decks": len(decksTouched), "published": isAdmin})
+	c.JSON(http.StatusOK, gin.H{"cards": cards, "decks": len(decksTouched), "published": isAdmin, "skipped": problems})
 }

@@ -136,6 +136,13 @@ export type CSVImportMode = 'validate' | 'commit' | 'update';
  * `validate` parses everything and reports problems WITHOUT saving anything;
  * `commit` inserts; `update` edits existing questions by `question_id`.
  */
+/** What an upload covers (CR6): every subject, some subjects, or some chapters of one subject. */
+export type ImportScope = { all?: boolean; subject_ids?: string[]; chapter_ids?: string[] };
+
+/** POST /teacher/qbank/import — one QBank CSV across many chapters; each row lands in its chapter's module. */
+export const importScopedQBank = (data: { course_id: string; scope: ImportScope; file_key?: string; bundle_key?: string; mode?: 'validate' | 'commit' }) =>
+  apiFetch<{ batch_id: string; status: string }>('/teacher/qbank/import', { method: 'POST', body: JSON.stringify(data) });
+
 export function importQuestionsCSV(
   testId: string,
   data: { file_key?: string; bundle_key?: string; mode?: CSVImportMode; allow_content_update?: boolean },
@@ -172,6 +179,8 @@ export type CSVImportSummary = {
   images_missing: string[] | null;
   unreferenced_images: string[] | null;
   template_version: number;
+  /** Scoped QBank import: which module each chapter's rows went into. */
+  modules?: { test_id: string; title: string; subject: string; chapter: string; rows: number; created: boolean; status: string; existing?: string }[];
 };
 
 export type CSVImportBatch = {

@@ -133,3 +133,28 @@ export const getGrandAnalysis = () => apiFetch<{ attempts: GrandAttempt[]; min_a
 
 export const renameSeries = (id: string, title: string) => apiFetch<{ title: string }>(`/teacher/series/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) });
 export const deleteSeries = (id: string) => apiFetch<{ deleted: boolean }>(`/teacher/series/${id}`, { method: 'DELETE' });
+
+// ── Admin: the tests of a course's Test Series (CR7) ────────────────────────
+export type SeriesTest = {
+  id: string;
+  title: string;
+  kind: ExamKind;
+  exam_style: ExamStyle;
+  status: 'draft' | 'pending_review' | 'approved' | 'rejected' | 'published';
+  delivery: ExamDelivery;
+  opens_at?: string;
+  series_id?: string;
+  series_title?: string;
+  /** Whether the test names a subject / a chapter; Subject-wise and Mini tests need one. */
+  has_subject: boolean;
+  has_chapter: boolean;
+  /** Student attempts, all of which go if the test is deleted. */
+  attempts: number;
+  created_at: string;
+};
+export const adminListSeriesTests = (courseId: string) =>
+  apiFetch<{ tests: SeriesTest[] | null }>(`/admin/series-tests${qs({ course_id: courseId })}`).then((r) => r.tests ?? []);
+/** series_id "" takes the test out of its series. */
+export const adminUpdateSeriesTest = (id: string, b: { title?: string; kind?: ExamKind; series_id?: string }) =>
+  apiFetch<SeriesTest>(`/admin/series-tests/${id}`, { method: 'PATCH', body: JSON.stringify(b) });
+export const adminDeleteSeriesTest = (id: string) => apiFetch<{ deleted: boolean }>(`/admin/series-tests/${id}`, { method: 'DELETE' });

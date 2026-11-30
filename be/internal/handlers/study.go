@@ -16,6 +16,7 @@ import (
 	"codon-backend/internal/media"
 	"codon-backend/internal/middleware"
 	"codon-backend/internal/models"
+	"codon-backend/internal/services"
 )
 
 // StudyHandler serves Pulse (one-minute revision items) and Schema (syllabus topics with a status per student).
@@ -391,17 +392,20 @@ type pulseImportRow struct {
 	Subtopic    string  `json:"subtopic"`
 	Explanation string  `json:"explanation"`
 	MediaID     *string `json:"media_id"`
+	// Image is a file name in the uploaded ZIP (CR6), the explanation's picture.
+	Image string `json:"image"`
 }
 
 // TeacherPulseImport loads Pulse items from the CSV (Course, Subject, Chapter, Topic, Subtopic name, Explanation,
-// Explanation image). The subject, chapter and topic must already be in Course Structure. An item with the same
-// chapter, topic and subtopic name is updated, so a corrected file can be uploaded again. Nothing is saved when a row
-// is wrong; every wrong row is reported.
+// Image). The subject, chapter and topic must already be in Course Structure. An item with the same chapter, topic and
+// subtopic name is updated, so a corrected file can be uploaded again. CR6: images come from a ZIP like QBank's; rows
+// outside the chosen scope, or with a problem, are skipped and listed while the good rows are saved.
 func (h *StudyHandler) TeacherPulseImport(c *gin.Context) {
 	user := middleware.GetUser(c)
 	var r struct {
 		CourseID string           `json:"course_id"`
 		Rows     []pulseImportRow `json:"rows"`
+		bulkOptions
 	}
 	if c.ShouldBindJSON(&r) != nil {
 		respondErr(c, http.StatusBadRequest, "invalid_body", "bad body")
@@ -416,6 +420,11 @@ func (h *StudyHandler) TeacherPulseImport(c *gin.Context) {
 		return
 	}
 	st := loadStructure(h.DB, course)
+	imgs, bad := newBundleImages(c, h.DB, user, r.BundleKey, "pulse_image")
+	if bad != "" {
+		respondErr(c, http.StatusUnprocessableEntity, "bad_zip", bad)
+		return
+	}
 	type ready struct {
 		item  models.PulseItem
 		media *uuid.UUID
@@ -427,6 +436,12 @@ func (h *StudyHandler) TeacherPulseImport(c *gin.Context) {
 		switch {
 		case msg != "":
 			problems = append(problems, rowProblem(i, msg))
+			continue
+		case !r.inScope(s.ID, ch.ID):
+			problems = append(problems, rowProblem(i, s.Name+" › "+ch.Name+" is "+services.OutOfScopeMsg))
+			continue
+		case strings.TrimSpace(row.Image) != "" && !imgs.has(row.Image):
+			problems = append(problems, rowProblem(i, "image "+row.Image+" is not in the ZIP"))
 			continue
 		case strings.TrimSpace(row.Subtopic) == "":
 			problems = append(problems, rowProblem(i, "Subtopic name is missing"))
@@ -450,13 +465,18 @@ func (h *StudyHandler) TeacherPulseImport(c *gin.Context) {
 				continue
 			}
 		}
-		out = append(out, ready{it, mid})
-		if len(problems) >= 50 {
-			break
+		if name := strings.TrimSpace(row.Image); name != "" && mid == nil {
+			id, why := imgs.id(name)
+			if why != "" {
+				problems = append(problems, rowProblem(i, why))
+				continue
+			}
+			mid = id
 		}
+		out = append(out, ready{it, mid})
 	}
-	if len(problems) > 0 {
-		respondErr(c, http.StatusUnprocessableEntity, "invalid_rows", "fix these rows and upload again", problems)
+	if len(out) == 0 {
+		respondErr(c, http.StatusUnprocessableEntity, "invalid_rows", "no row could be imported; fix these rows and upload again", problems)
 		return
 	}
 	created, updated := 0, 0
@@ -496,7 +516,7 @@ func (h *StudyHandler) TeacherPulseImport(c *gin.Context) {
 		respondErr(c, http.StatusInternalServerError, "internal", "the import failed and nothing was saved")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"rows": len(out), "created": created, "updated": updated})
+	c.JSON(http.StatusOK, gin.H{"rows": len(out), "created": created, "updated": updated, "skipped": problems})
 }
 
 // ── Schema ───────────────────────────────────────────────────────────────────

@@ -108,7 +108,7 @@ export default function FlashcardStudyRoute() {
   const reviseAll = () => router.replace({ pathname: ROUTES.student.flashcardStudy, params: { deckId, all: '1' } });
 
   return (
-    <Screen>
+    <Screen wide>
       <ScreenHeader
         size="small"
         title={title}

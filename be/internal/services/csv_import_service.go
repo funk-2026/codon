@@ -68,6 +68,7 @@ const (
 	CodeNotFound          = "QUESTION_NOT_FOUND"
 	CodeContentLocked     = "CONTENT_UPDATE_NOT_ALLOWED"
 	CodeParse             = "CSV_PARSE_ERROR"
+	CodeOutOfScope        = "OUT_OF_SCOPE"
 	CodeDBError           = "DB_ERROR"
 	CodeUnusedImage       = "UNREFERENCED_IMAGE"
 )
@@ -127,6 +128,8 @@ type importSummary struct {
 	ImagesMissing   []string       `json:"images_missing"`
 	UnusedImages    []string       `json:"unreferenced_images"`
 	TemplateVersion int            `json:"template_version"`
+	// Modules: where a scoped QBank import put its rows, one entry per chapter (CR6).
+	Modules []*scopedModule `json:"modules,omitempty"`
 }
 
 // HandleCSVImport is the background job handler.
@@ -159,8 +162,15 @@ func (s *CSVImportService) failBatch(ctx context.Context, batch *models.CSVImpor
 
 // Run executes an import batch (validate / commit / update).
 func (s *CSVImportService) Run(ctx context.Context, batch *models.CSVImportBatch) error {
+	// A scoped QBank import (CR6) has no single test: each row is filed into its chapter's QBank module.
+	scoped := batch.TestID == nil
 	var test models.Test
-	if err := s.DB.WithContext(ctx).First(&test, "id = ?", batch.TestID).Error; err != nil {
+	if scoped {
+		if batch.CourseID == nil {
+			return fmt.Errorf("choose a course for this upload")
+		}
+		test = models.Test{CourseID: *batch.CourseID, ModuleType: models.ModuleQBank}
+	} else if err := s.DB.WithContext(ctx).First(&test, "id = ?", *batch.TestID).Error; err != nil {
 		return fmt.Errorf("test not found")
 	}
 	var teacher models.User
@@ -226,7 +236,11 @@ func (s *CSVImportService) Run(ctx context.Context, batch *models.CSVImportBatch
 		}
 		version = 2
 	} else {
-		for _, req := range []string{"question_text", "option_a", "option_b", "option_c", "option_d", "correct_option"} {
+		req := []string{"question_text", "option_a", "option_b", "option_c", "option_d", "correct_option"}
+		if scoped {
+			req = append(req, "subject", "chapter") // each row says where it goes
+		}
+		for _, req := range req {
 			if _, ok := col[req]; !ok {
 				return fmt.Errorf("missing required column: %s", req)
 			}
@@ -235,8 +249,15 @@ func (s *CSVImportService) Run(ctx context.Context, batch *models.CSVImportBatch
 
 	sumry := importSummary{ByCode: map[string]int{}, TemplateVersion: version}
 	maxRows := settings.Int("import.max_rows")
+	if scoped {
+		version = 2 // a scoped file always carries Subject and Chapter
+	}
 	env := &importEnv{s: s, ctx: ctx, batch: batch, test: &test, teacher: &teacher, col: col, images: images,
 		version: version, usedImages: map[string]bool{}, seenHash: map[string]int{}, seenCode: map[string]int{}, sum: &sumry, imgCache: map[string]imageResult{}}
+	if scoped {
+		env.scoped, env.base, env.scope = true, &test, ParseScope(batch.Scope)
+		env.targets, env.touched = map[uuid.UUID]*models.Test{}, map[uuid.UUID]*scopedModule{}
+	}
 	env.loadCourseTaxonomy()
 
 	rowNum := 1
@@ -258,9 +279,17 @@ func (s *CSVImportService) Run(ctx context.Context, batch *models.CSVImportBatch
 			continue
 		}
 		sumry.Rows++
-		switch batch.Mode {
-		case ImportModeUpdate:
+		switch {
+		case batch.Mode == ImportModeUpdate:
 			env.updateRow(rowNum, row)
+		case scoped:
+			if env.route(rowNum, row) {
+				before := sumry.OK
+				env.createRow(rowNum, row)
+				if sumry.OK > before {
+					env.touched[env.test.ID].Rows++
+				}
+			}
 		default:
 			env.createRow(rowNum, row)
 		}
@@ -276,9 +305,12 @@ func (s *CSVImportService) Run(ctx context.Context, batch *models.CSVImportBatch
 		sumry.Warnings++
 	}
 
-	if batch.Mode == ImportModeCommit && sumry.OK > 0 {
+	if batch.Mode == ImportModeCommit && sumry.OK > 0 && !scoped {
 		s.DB.WithContext(ctx).Model(&models.Test{}).Where("id = ?", test.ID).
 			UpdateColumn("total_questions", gorm.Expr("(SELECT count(*) FROM test_questions WHERE test_id = ?)", test.ID))
+	}
+	if scoped {
+		env.finishScoped()
 	}
 	status := models.ImportCompleted
 	if sumry.Errors > 0 {
@@ -314,6 +346,25 @@ func isBlank(row []string) bool {
 // unzip extracts questions.csv and images with zip-slip, entry-count,
 // uncompressed-size and compression-ratio (bomb) protection.
 func (s *CSVImportService) unzip(data []byte) (csvBytes []byte, images map[string][]byte, err error) {
+	return UnzipBundle(data)
+}
+
+// ReadBundleImages downloads an uploaded import ZIP and returns its images by lower-cased file name (CR6: Pulse and
+// flashcard uploads take the same ZIP as QBank).
+func ReadBundleImages(ctx context.Context, key string) (map[string][]byte, error) {
+	if storage.Store == nil {
+		return nil, fmt.Errorf("file storage is not available")
+	}
+	data, err := readAll(ctx, key)
+	if err != nil {
+		return nil, fmt.Errorf("the ZIP could not be downloaded")
+	}
+	_, images, err := UnzipBundle(data)
+	return images, err
+}
+
+// UnzipBundle reads an import ZIP: an optional CSV and images keyed by lower-cased base name.
+func UnzipBundle(data []byte) (csvBytes []byte, images map[string][]byte, err error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, nil, fmt.Errorf("bundle is not a valid zip file")
@@ -391,6 +442,13 @@ type importEnv struct {
 	subjects map[string]models.Subject // by lower name and id
 	chapters map[string]models.Chapter
 	topics   map[string]models.Topic // key chapterID|lowername
+
+	// Scoped QBank import (CR6): rows go to their chapter's module.
+	scoped  bool
+	base    *models.Test // course placeholder
+	scope   ImportScope
+	targets map[uuid.UUID]*models.Test  // chapter → module
+	touched map[uuid.UUID]*scopedModule // module → report line
 }
 
 func (e *importEnv) loadCourseTaxonomy() {

@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Timer, WarningCircle } from 'phosphor-react-native';
 import Animated from 'react-native-reanimated';
-import { BottomSheet, CollapsingHeader, EmptyState, FilterPills, ProgressLink, SegmentedControl, SkeletonBlock, TextButton, useCollapsingHeader, useToast } from '@/src/components';
+import { BottomSheet, CollapsingHeader, EmptyState, FilterPills, ProgressLink, SegmentedControl, SkeletonBlock, TextButton, useCollapsingHeader, useToast, tabContentWidth, TAB_MAX_WIDTH } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/auth/AuthContext';
 import { listExams, registerForExam, unregisterFromExam, type ExamCard } from '@/src/api/exams';
@@ -101,7 +101,7 @@ export default function TestsTab() {
         refreshControl={pull.control}
         scrollEventThrottle={16}
         scrollIndicatorInsets={{ top: header.minHeight }}
-        contentContainerStyle={{ paddingTop: header.maxHeight + space.md, gap: space.lg, paddingBottom: space['3xl'] }}
+        contentContainerStyle={{ ...tabContentWidth, paddingTop: header.maxHeight + space.md, gap: space.lg, paddingBottom: space['3xl'] }}
         showsVerticalScrollIndicator={false}
       >
         {q.isPending ? (
@@ -184,7 +184,7 @@ export default function TestsTab() {
                 <View key={g.key} style={{ gap: space.sm }}>
                   {label(g.current ? `${g.title} · this month` : g.title)}
                   <View style={{ paddingHorizontal: space.md, gap: space.sm }}>
-                    {g.cards.map((c) => (view === 'attempted' ? <AttemptedRow key={c.id} card={c} onOpen={() => open(c)} /> : <CompactTestCard key={c.id} card={c} width={width - space.md * 2} onOpen={() => open(c)} />))}
+                    {g.cards.map((c) => (view === 'attempted' ? <AttemptedRow key={c.id} card={c} onOpen={() => open(c)} /> : <CompactTestCard key={c.id} card={c} width={Math.min(width, TAB_MAX_WIDTH) - space.md * 2} onOpen={() => open(c)} />))}
                   </View>
                 </View>
               ))

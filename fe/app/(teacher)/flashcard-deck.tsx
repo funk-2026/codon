@@ -1,6 +1,7 @@
 import { ROUTES } from '@/src/navigation/routes';
 import { useAuth } from '@/src/auth/AuthContext';
 import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -95,7 +96,8 @@ export default function FlashcardDeckRoute() {
   useEffect(() => {
     listCourses()
       .then((r) => {
-        const list = wc.locked ? (r.courses ?? []).filter((c) => c.id === wc.courseId) : r.courses ?? [];
+        // All courses are listed only to name an existing deck's course; a new deck uses the working course.
+        const list = r.courses ?? [];
         const opts = list.map((c) => ({ value: c.id, label: c.name }));
         setCourses(opts);
         // The working course is the default (CR-004 note); otherwise the first course.
@@ -310,14 +312,7 @@ export default function FlashcardDeckRoute() {
           <Text style={[type['type/h3'], { color: color('text/primary') }]}>Details</Text>
           <InputField label="Title" value={title} onChangeText={setTitle} maxLength={120} editable={editable} error={deck || title ? titleError ?? undefined : undefined} />
           <InputField label="Description (optional)" value={description} onChangeText={setDescription} multiline maxLength={500} editable={editable} />
-          <SelectField
-            label="Course"
-            value={courseId}
-            options={courses}
-            onChange={(v) => { setCourseId(v); setSubjectId(undefined); setChapterId(undefined); }}
-            disabled={!editable || !!deck}
-            disabledHint={deck ? 'The course is fixed once a deck is created' : undefined}
-          />
+          <CourseLine name={deck ? courses.find((c) => c.value === courseId)?.label ?? null : null} />
           <SelectField label="Subject" value={subjectId} options={subjectOpts} onChange={(v) => { setSubjectId(v); setChapterId(undefined); }} disabled={!editable || subjectOpts.length === 0} />
           <SelectField label="Chapter" value={chapterId} options={chapterOpts} onChange={setChapterId} disabled={!editable || !subjectId} disabledHint={!subjectId ? 'Pick a subject first' : undefined} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
@@ -380,11 +375,10 @@ export default function FlashcardDeckRoute() {
             ) : null}
             {editable && detailsDirty ? <Text style={[type['type/caption'], { color: color('text/secondary') }]}>Save the details first.</Text> : null}
             {deck.status === 'approved' ? <PrimaryButton label={scheduledAt ? 'Change or cancel the schedule' : 'Publish'} onPress={() => setPublishOpen(true)} loading={busy === 'publish'} /> : null}
-            {editable ? (
-              <View style={{ alignItems: 'center' }}>
-                <TextButton label="Delete deck" onPress={() => setConfirmDeleteDeck(true)} />
-              </View>
-            ) : null}
+            {/* CR7: a deck can be deleted in any status (Draft, In review, Approved, Live), after a confirm. */}
+            <View style={{ alignItems: 'center' }}>
+              <TextButton label="Delete deck" onPress={() => setConfirmDeleteDeck(true)} />
+            </View>
           </View>
         ) : null}
       </ScrollView>
@@ -406,8 +400,10 @@ export default function FlashcardDeckRoute() {
         </View>
       </BottomSheet>
 
-      <BottomSheet visible={confirmDeleteDeck} onClose={() => setConfirmDeleteDeck(false)} title="Delete this deck?" dismissable={busy !== 'deldeck'}>
-        <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>The deck and all its cards are removed permanently.</Text>
+      <BottomSheet visible={confirmDeleteDeck} onClose={() => setConfirmDeleteDeck(false)} title="Delete this deck and its cards?" dismissable={busy !== 'deldeck'}>
+        <Text style={[type['type/body-m'], { color: color('text/secondary') }]}>
+          {deck?.status === 'published' ? 'This deck is live. ' : ''}The deck and all its cards are removed for everyone, with students’ progress on it. This can’t be undone.
+        </Text>
         <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.lg }}>
           <SecondaryButton label="Cancel" onPress={() => setConfirmDeleteDeck(false)} style={{ flex: 1 }} />
           <PrimaryButton label="Delete" onPress={removeDeck} loading={busy === 'deldeck'} style={{ flex: 1 }} />

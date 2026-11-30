@@ -30,6 +30,7 @@ type Purpose struct {
 	Name  string
 	Roles []models.UserRole // empty = any authenticated user
 	Zip   bool              // import bundle (not a media asset)
+	SVG   bool              // also accepts a safe SVG, stored as-is (Course Structure icons)
 }
 
 var Purposes = map[string]Purpose{
@@ -45,6 +46,7 @@ var Purposes = map[string]Purpose{
 	"profile_photo":      {Name: "profile_photo"},
 	"faculty_photo":      {Name: "faculty_photo", Roles: []models.UserRole{models.RoleAdmin}},
 	"chapter_cover":      {Name: "chapter_cover", Roles: []models.UserRole{models.RoleAdmin}},
+	"structure_icon":     {Name: "structure_icon", Roles: []models.UserRole{models.RoleTeacher, models.RoleAdmin}, SVG: true},
 	"import_bundle":      {Name: "import_bundle", Roles: []models.UserRole{models.RoleTeacher, models.RoleAdmin}, Zip: true},
 }
 
@@ -94,7 +96,10 @@ type PresignResult struct {
 	ExpiresIn int               `json:"expires_in"`
 }
 
-var mimeExt = map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "application/zip": ".zip"}
+var mimeExt = map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "application/zip": ".zip", "image/svg+xml": ".svg"}
+
+// MaxSVGBytes caps an uploaded SVG icon; a simple line icon is a few KB.
+const MaxSVGBytes = 256 * 1024
 
 func (s *Service) Presign(ctx context.Context, user *models.User, req PresignRequest) (*PresignResult, error) {
 	p, ok := Purposes[req.Purpose]
@@ -133,6 +138,12 @@ func (s *Service) Presign(ctx context.Context, user *models.User, req PresignReq
 		if m == req.ContentType {
 			okMime = true
 		}
+	}
+	if p.SVG && req.ContentType == "image/svg+xml" {
+		if req.Bytes > MaxSVGBytes {
+			return nil, services.Coded(http.StatusBadRequest, "too_large", "an SVG icon must be at most 256 KB")
+		}
+		okMime = true
 	}
 	if !okMime {
 		return nil, services.Coded(http.StatusBadRequest, "unsupported_type", "only JPEG, PNG or WebP images are allowed")
@@ -272,6 +283,9 @@ func (s *Service) Complete(ctx context.Context, user *models.User, id uuid.UUID)
 
 // processBytes validates raw bytes and (re)builds variants for the asset.
 func (s *Service) processBytes(ctx context.Context, a *models.MediaAsset, data []byte) (*models.MediaAsset, error) {
+	if p, ok := Purposes[a.Purpose]; ok && p.SVG && LooksLikeSVG(data) {
+		return s.processSVG(ctx, a, data)
+	}
 	sniffed := http.DetectContentType(data)
 	okMime := false
 	for _, m := range settings.List("media.allowed_mimes") {
@@ -295,7 +309,8 @@ func (s *Service) processBytes(ctx context.Context, a *models.MediaAsset, data [
 
 	// Duplicate of an already-ready upload by the same owner → reuse it.
 	var dup models.MediaAsset
-	if err := s.DB.WithContext(ctx).Where("owner_id = ? AND sha256 = ? AND status = ? AND id <> ?", a.OwnerID, hash, models.MediaReady, a.ID).
+	// Same purpose only: content checks image purposes, so a Pulse image can't stand in for a flashcard image.
+	if err := s.DB.WithContext(ctx).Where("owner_id = ? AND sha256 = ? AND status = ? AND id <> ? AND purpose = ?", a.OwnerID, hash, models.MediaReady, a.ID, a.Purpose).
 		First(&dup).Error; err == nil {
 		_ = storage.Store.DeleteObject(ctx, a.StorageKey)
 		s.DB.WithContext(ctx).Delete(a)
@@ -381,6 +396,8 @@ type View struct {
 	Width    int    `json:"width"`
 	Height   int    `json:"height"`
 	Alt      string `json:"alt"`
+	// Mime is "image/svg+xml" for an SVG icon (drawn with an SVG renderer, not an image view).
+	Mime string `json:"mime,omitempty"`
 }
 
 // Collector gathers media ids referenced by rich-text values so a whole
@@ -436,7 +453,7 @@ func (s *Service) Resolve(ctx context.Context, ids []uuid.UUID, ttl time.Duratio
 	var assets []models.MediaAsset
 	s.DB.WithContext(ctx).Where("id IN ? AND status = ?", ids, models.MediaReady).Find(&assets)
 	for _, a := range assets {
-		v := View{ID: a.ID.String(), Width: a.Width, Height: a.Height, Alt: a.AltText}
+		v := View{ID: a.ID.String(), Width: a.Width, Height: a.Height, Alt: a.AltText, Mime: a.Mime}
 		if storage.Store != nil {
 			v.URL, _ = storage.Store.PresignGet(ctx, a.DisplayKey, ttl)
 			v.ThumbURL, _ = storage.Store.PresignGet(ctx, a.ThumbKey, ttl)
@@ -649,6 +666,11 @@ func (s *Service) IngestValidate(data []byte) error {
 
 // IngestCreate stores + processes an image supplied in bulk and returns its id.
 func (s *Service) IngestCreate(ctx context.Context, ownerID uuid.UUID, fileName string, data []byte) (uuid.UUID, error) {
+	return s.IngestCreateFor(ctx, ownerID, "question_image", fileName, data)
+}
+
+// IngestCreateFor is IngestCreate for another purpose (a Pulse or flashcard image from a ZIP, CR6).
+func (s *Service) IngestCreateFor(ctx context.Context, ownerID uuid.UUID, purpose, fileName string, data []byte) (uuid.UUID, error) {
 	if storage.Store == nil {
 		return uuid.Nil, ErrNoStorage
 	}
@@ -660,8 +682,8 @@ func (s *Service) IngestCreate(ctx context.Context, ownerID uuid.UUID, fileName 
 	case "image/webp":
 		ext = ".webp"
 	}
-	key := strings.ToLower(fmt.Sprintf("media/question_image/%s/%s%s", ownerID, id, ext))
-	a := models.MediaAsset{ID: id, OwnerID: ownerID, Purpose: "question_image", Source: "import", StorageKey: key, FileName: fileName,
+	key := strings.ToLower(fmt.Sprintf("media/%s/%s/%s%s", purpose, ownerID, id, ext))
+	a := models.MediaAsset{ID: id, OwnerID: ownerID, Purpose: purpose, Source: "import", StorageKey: key, FileName: fileName,
 		DeclaredMime: http.DetectContentType(data), DeclaredBytes: int64(len(data)), Status: models.MediaPending}
 	if err := s.DB.WithContext(ctx).Create(&a).Error; err != nil {
 		return uuid.Nil, err

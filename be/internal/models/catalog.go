@@ -40,8 +40,10 @@ type Subject struct {
 	ExpectedQuestions *int `json:"expected_questions"`
 	// HiddenTypes are the content types switched off for the whole subject.
 	HiddenTypes pq.StringArray `gorm:"type:text[];not null;default:'{}'" json:"hidden_types"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
+	// IconMediaID is the round icon on the Video and QBank tabs (a structure_icon upload).
+	IconMediaID *uuid.UUID `gorm:"type:uuid" json:"icon_media_id,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 type Chapter struct {
@@ -56,8 +58,10 @@ type Chapter struct {
 	ExpectedQuestions *int       `json:"expected_questions"`
 	// HiddenTypes are the content types switched off for this chapter only.
 	HiddenTypes pq.StringArray `gorm:"type:text[];not null;default:'{}'" json:"hidden_types"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
+	// IconMediaID is the chapter's round icon (a structure_icon upload).
+	IconMediaID *uuid.UUID `gorm:"type:uuid" json:"icon_media_id,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 type Topic struct {

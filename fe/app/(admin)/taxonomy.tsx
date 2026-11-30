@@ -1,3 +1,5 @@
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,7 +8,7 @@ import { MagnifyingGlass, WarningCircle } from 'phosphor-react-native';
 import { BottomSheet, EmptyState, InputField, PrimaryButton, SecondaryButton, SelectField, SkeletonBlock, TextButton, useToast, ScreenHeader, Screen } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { ApiError } from '@/src/api/client';
-import { getCurriculum, listCourses } from '@/src/api/courses';
+import { getCurriculum } from '@/src/api/courses';
 import {
   adminDeleteTag, adminDeleteTopic, adminListTags, adminMergeTag, adminRenameTag, adminRenameTopic, createTopic, listTopics,
   type AdminTag, type Topic,
@@ -14,7 +16,6 @@ import {
 import { inputText } from '@/src/theme/inputs';
 
 type Tab = 'tags' | 'topics';
-type Opt = { value: string; label: string };
 type Sheet =
   | { kind: 'renameTag'; tag: AdminTag }
   | { kind: 'mergeTag'; tag: AdminTag }
@@ -58,23 +59,14 @@ export default function TaxonomyRoute() {
   }, [q, tab, loadTags]);
 
   // ── topics ──
-  const [courses, setCourses] = useState<Opt[]>([]);
-  const [courseId, setCourseId] = useState<string | undefined>();
+  // Topics are browsed in the global working course; this page doesn't pick its own.
+  const courseId = useWorkingCourse().courseId ?? undefined;
   const [tree, setTree] = useState<{ id: string; name: string; chapters: { id: string; name: string }[] }[]>([]);
   const [subjectId, setSubjectId] = useState<string | undefined>();
   const [chapterId, setChapterId] = useState<string | undefined>();
   const [topics, setTopics] = useState<Topic[] | null>(null);
   const [topicsError, setTopicsError] = useState(false);
 
-  useEffect(() => {
-    listCourses()
-      .then((r) => {
-        const opts = (r.courses ?? []).map((c) => ({ value: c.id, label: c.name }));
-        setCourses(opts);
-        setCourseId((cur) => cur ?? opts[0]?.value);
-      })
-      .catch(() => {});
-  }, []);
   useEffect(() => {
     if (!courseId) return;
     getCurriculum(courseId)
@@ -235,7 +227,7 @@ export default function TaxonomyRoute() {
           </>
         ) : (
           <>
-            <SelectField label="Course" value={courseId} options={courses} onChange={(v) => { setCourseId(v); setSubjectId(undefined); setChapterId(undefined); }} />
+            <CourseLine />
             <SelectField label="Subject" value={subjectId} options={subjectOpts} onChange={(v) => { setSubjectId(v); setChapterId(undefined); }} disabled={subjectOpts.length === 0} />
             <SelectField label="Chapter" value={chapterId} options={chapterOpts} onChange={setChapterId} disabled={!subjectId} disabledHint="Pick a subject first" searchable />
             {!chapterId ? (

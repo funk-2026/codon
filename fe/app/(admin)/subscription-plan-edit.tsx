@@ -8,10 +8,11 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 import { adminListSubscriptionPlans, createSubscriptionPlan, updateSubscriptionPlan } from '@/src/api/admin';
 import type { SubscriptionPlan } from '@/src/api/profile';
 import { listCourses } from '@/src/api/courses';
-import type { Course } from '@/src/api/courses';
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import { ROUTES } from '@/src/navigation/routes';
 import { shadow } from '@/src/theme/elevation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 
 export default function SubscriptionPlanEditRoute() {
   const { color, type, space, radius } = useTheme();
@@ -29,13 +30,13 @@ export default function SubscriptionPlanEditRoute() {
   const [active, setActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const queryClient = useQueryClient();
+  const workingCourseId = useWorkingCourse().courseId;
   const loadQuery = useQuery({
-    queryKey: ['app-admin-subscription-plan-edit-tsx', id, isEditing],
+    queryKey: ['app-admin-subscription-plan-edit-tsx', id, isEditing, workingCourseId],
     queryFn: async () => {
       const res = await listCourses();
       const courses = res.courses || [];
-      if (!isEditing) return { courses, courseId: courses[0]?.id ?? '', plan: null as SubscriptionPlan | null };
+      if (!isEditing) return { courses, courseId: workingCourseId ?? courses[0]?.id ?? '', plan: null as SubscriptionPlan | null };
       // Editing: start from the saved plan (it used to open blank).
       const plan = (await adminListSubscriptionPlans()).plans.find((p) => p.id === id) ?? null;
       return { courses, courseId: plan?.course_id ?? '', plan };
@@ -58,8 +59,6 @@ export default function SubscriptionPlanEditRoute() {
   const loading = loadQuery.isPending;
   const loadError = loadQuery.isError;
   const loadData = () => void loadQuery.refetch();
-  const setCourseId = (u: typeof courseId | ((p: typeof courseId) => typeof courseId)) =>
-    queryClient.setQueryData(['app-admin-subscription-plan-edit-tsx', id, isEditing], (old: any) => ({ ...(old ?? {}), courseId: typeof u === 'function' ? u(old?.courseId ?? '') : u }));
 
 
 
@@ -138,38 +137,8 @@ export default function SubscriptionPlanEditRoute() {
             helperText="Shown to students, e.g. '3 Months' or 'NEET UG Pro — Annual.'"
           />
 
-          <View>
-            <Text style={[type['type/caption'], { color: color('text/secondary'), marginBottom: space.xs }]}>
-              Course
-            </Text>
-            <View style={[styles.chipRow, { gap: space.xs }]}>
-              {courses.map((c) => {
-                const activeChip = courseId === c.id;
-                return (
-                  <Pressable
-                    key={c.id}
-                    onPress={() => setCourseId(c.id)}
-                    style={[
-                      styles.chip,
-                      {
-                        borderRadius: radius.pill,
-                        paddingHorizontal: space.md,
-                        backgroundColor: activeChip ? color('accent/tint') : color('bg/surface'),
-                        borderWidth: 1,
-                        borderColor: activeChip ? color('accent/default') : color('border/subtle'),
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[type['type/body-m-medium'], { color: activeChip ? color('accent/default') : color('text/primary') }]}
-                    >
-                      {c.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
+          {/* A new plan is for the global working course; an existing plan keeps its own. */}
+          <CourseLine name={isEditing ? courses.find((c) => c.id === courseId)?.name ?? null : null} />
 
           <View style={{ flexDirection: 'row', gap: space.md }}>
             <InputField

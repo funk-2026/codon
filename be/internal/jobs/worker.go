@@ -46,9 +46,9 @@ func EnqueueJob(db *gorm.DB, jobType string, payload interface{}) error {
 
 // CSVImportPayload is the payload for a CSV import job.
 type CSVImportPayload struct {
-	BatchID uuid.UUID `json:"batch_id"`
-	FileKey string    `json:"file_key"`
-	TestID  uuid.UUID `json:"test_id"`
+	BatchID uuid.UUID  `json:"batch_id"`
+	FileKey string     `json:"file_key"`
+	TestID  *uuid.UUID `json:"test_id,omitempty"`
 }
 
 // VideoStatusCheckPayload is the payload for polling a Bunny Stream

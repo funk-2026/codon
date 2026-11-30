@@ -10,6 +10,7 @@ import { deleteQuestion, getTeacherTest, submitTestForReview, type TeacherTestDe
 import type { AuthoredQuestion } from '@/src/api/tests';
 import { mediaRefs, plainText } from '@/src/rich';
 import { ROUTES } from '@/src/navigation/routes';
+import { useContentHub } from '@/src/navigation/useContentHub';
 
 type Missing = { question_id: string; fields: string[] };
 
@@ -23,6 +24,7 @@ const FIELD_LABEL: Record<string, string> = { chapter: 'chapter', difficulty: 'd
 export default function QuestionBuilderRoute() {
   const { color, type, space, radius } = useTheme();
   const router = useRouter();
+  const contentHub = useContentHub();
   const insets = useSafeAreaInsets();
   const { show } = useToast();
   const { testId, testTitle } = useLocalSearchParams<{ testId?: string; testTitle?: string; prefillText?: string }>();
@@ -79,7 +81,7 @@ export default function QuestionBuilderRoute() {
     try {
       await submitTestForReview(testId);
       show('Submitted for review', 'success');
-      router.replace(ROUTES.teacher.content);
+      router.replace(contentHub);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'incomplete_questions') {
         const m = ((e.details as any)?.missing ?? []) as Missing[];

@@ -27,6 +27,8 @@ export type MediaView = {
   width: number;
   height: number;
   alt: string;
+  /** "image/svg+xml" for an SVG icon (drawn with an SVG renderer). */
+  mime?: string;
 };
 
 export type MediaMap = Record<string, MediaView>;

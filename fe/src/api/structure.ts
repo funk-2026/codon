@@ -87,3 +87,7 @@ export const moveBoardItem = (kind: 'board' | 'subject' | 'paper', id: string, d
 // ── Teacher course access ───────────────────────────────────────────────────
 export const setTeacherCourse = (userId: string, courseId: string | null) =>
   apiFetch(`/admin/users/${userId}/teacher-course`, { method: 'PATCH', body: JSON.stringify({ course_id: courseId }) });
+
+/** Set (media id) or remove ('') a subject's or chapter's round icon (CR6). Teachers can do this in their course. */
+export const setStructureIcon = (kind: 'subject' | 'chapter', id: string, mediaId: string) =>
+  apiFetch<{ icon_media_id: string | null; media: Record<string, import('@/src/rich/ast').MediaView> }>(`/teacher/structure/${kind}/${id}/icon`, { method: 'PUT', body: JSON.stringify({ media_id: mediaId }) });

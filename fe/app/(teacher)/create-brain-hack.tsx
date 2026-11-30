@@ -9,6 +9,7 @@ import { RichField, plainText, type MediaMap, type MediaView } from '@/src/rich'
 import { ApiError } from '@/src/api/client';
 import { createBrainHackApi, getBrainHackCategories, getTeacherBrainHack, submitBrainHack, updateBrainHackApi } from '@/src/api/discover';
 import { ROUTES } from '@/src/navigation/routes';
+import { useContentHub } from '@/src/navigation/useContentHub';
 import { ArticleView } from '@/src/brainhack/ArticleView';
 
 const DEFAULT_CATS = ['Speed Reading', 'Fourth Book', 'Sleep', 'Breathing'];
@@ -20,6 +21,7 @@ const readMinutes = (body: string) => Math.max(1, Math.round(plainText(body, 'ri
 export default function CreateBrainHackRoute() {
   const { color, type, space } = useTheme();
   const router = useRouter();
+  const contentHub = useContentHub();
   const insets = useSafeAreaInsets();
   const { show } = useToast();
 
@@ -94,7 +96,7 @@ export default function CreateBrainHackRoute() {
       if (submit) {
         await submitBrainHack(id);
         show('Submitted for review', 'success');
-        router.replace(ROUTES.teacher.content);
+        router.replace(contentHub);
       } else show('Draft saved', 'success');
     } catch (e) {
       show(

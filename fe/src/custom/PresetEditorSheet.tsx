@@ -1,6 +1,8 @@
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import React, { useEffect, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
-import { BottomSheet, InputField, PrimaryButton, SelectField, useToast } from '@/src/components';
+import { BottomSheet, InputField, PrimaryButton, useToast } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { ApiError } from '@/src/api/client';
 import { listCourses } from '@/src/api/courses';
@@ -31,6 +33,7 @@ export function PresetEditorSheet({
   const [description, setDescription] = useState('');
   const [bp, setBp] = useState<Blueprint | null>(null);
   const [busy, setBusy] = useState(false);
+  const workingCourseId = useWorkingCourse().courseId;
 
   useEffect(() => {
     if (!visible) return;
@@ -38,7 +41,8 @@ export function PresetEditorSheet({
       .then((r) => {
         const opts = (r.courses ?? []).map((c) => ({ value: c.id, label: c.name }));
         setCourses(opts);
-        const cid = preset?.course_id ?? opts[0]?.value;
+        // A new preset is for the global working course; an existing one keeps its own.
+        const cid = preset?.course_id ?? workingCourseId ?? opts[0]?.value;
         setCourseId(cid);
         setBp(withDefaults(cid ?? '', preset?.blueprint ?? { count: 20 }));
       })
@@ -76,7 +80,7 @@ export function PresetEditorSheet({
         <View style={{ gap: space.md }}>
           <InputField label="Title" value={title} onChangeText={setTitle} maxLength={60} />
           <InputField label="Description (optional)" value={description} onChangeText={setDescription} maxLength={160} />
-          <SelectField label="Course" value={courseId} options={courses} onChange={setCourseId} disabled={!!preset} disabledHint={preset ? 'A preset’s course can’t be changed' : undefined} />
+          <CourseLine name={courses.find((c) => c.value === courseId)?.label ?? null} />
 
           <Stepper label="Questions" value={bp.count} min={5} max={180} onChange={(n) => patch({ count: n })} presets={[10, 20, 45, 90]} />
 

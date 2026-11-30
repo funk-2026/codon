@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { MonitorPlay } from 'phosphor-react-native';
-import { ChapterTileGrid, EmptyState, ErrorBanner, FilterPills, ProgressStrip, Screen, ScreenHeader, SkeletonBlock, TextButton } from '@/src/components';
+import { CheckCircle, MonitorPlay } from 'phosphor-react-native';
+import { StructureCardGrid, EmptyState, ErrorBanner, FilterPills, ProgressStrip, Screen, ScreenHeader, SkeletonBlock, TextButton } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { listSubjectVideos } from '@/src/api/content';
 import { MediaImage } from '@/src/rich';
@@ -11,6 +11,7 @@ import { LectureRow } from '@/src/video/LectureRow';
 import { groupByChapter, LECTURE_FILTERS, lectureLength, lectureState, matchesFilter, type LectureFilter } from '@/src/video/lectureState';
 import { useRefetchOnFocus } from '@/src/queries/useRefetchOnFocus';
 import { ROUTES } from '@/src/navigation/routes';
+import { useCurriculum } from '@/src/queries/curriculum';
 
 /** One subject's chapters as tiles, two per row (CR additions S1); a chapter opens on its lectures. Five-state filter on both. */
 export default function VideoSubjectRoute() {
@@ -20,6 +21,7 @@ export default function VideoSubjectRoute() {
   const [filter, setFilter] = useState<LectureFilter>('all');
   const q = useQuery({ queryKey: ['subject-videos', subjectId], queryFn: () => listSubjectVideos(String(subjectId)), enabled: !!subjectId });
   useRefetchOnFocus(() => void q.refetch());
+  const cur = useCurriculum(); // chapter icons (CR6)
   // The subject opens on its chapters as tiles (CR additions S1); a chapter opens on its lectures.
   const all = (q.data?.videos ?? []).filter((v) => !chapterId || v.chapter_id === chapterId);
   const done = all.filter((v) => lectureState(v) === 'completed').length;
@@ -29,7 +31,7 @@ export default function VideoSubjectRoute() {
   return (
     <Screen>
       <ScreenHeader title={chapterId ? chapterName ?? 'Chapter' : name ?? 'Video'} subtitle={chapterId ? name : undefined} />
-      {q.data ? <ProgressStrip line={`${done} / ${all.length} lectures completed`} fraction={all.length ? done / all.length : 0} /> : null}
+      {q.data ? <ProgressStrip line={`${done} / ${all.length} modules completed`} fraction={all.length ? done / all.length : 0} /> : null}
       <FilterPills options={LECTURE_FILTERS} value={filter} onChange={setFilter} />
       <ScrollView contentContainerStyle={{ padding: space.md, gap: space.sm, paddingBottom: space['3xl'] }}>
         {q.isPending ? (
@@ -37,21 +39,23 @@ export default function VideoSubjectRoute() {
         ) : q.isError ? (
           <ErrorBanner onRetry={() => void q.refetch()} />
         ) : groups.length === 0 ? (
-          <EmptyState icon={<MonitorPlay size={32} color={color('text/tertiary')} />} title={filter === 'all' ? 'No lectures yet' : 'Nothing here'} description={filter === 'all' ? 'Lectures appear as they are published.' : 'No lectures match this filter.'} action={filter !== 'all' ? <TextButton label="Show all" onPress={() => setFilter('all')} /> : undefined} />
+          <EmptyState icon={<MonitorPlay size={32} color={color('text/tertiary')} />} title={filter === 'all' ? 'No modules yet' : 'Nothing here'} description={filter === 'all' ? 'Modules appear as they are published.' : 'No modules match this filter.'} action={filter !== 'all' ? <TextButton label="Show all" onPress={() => setFilter('all')} /> : undefined} />
         ) : (
           !chapterId ? (
-            <ChapterTileGrid
-              items={groups.map((g, i) => {
+            <StructureCardGrid
+              items={groups.map((g) => {
                 const vids = (q.data?.videos ?? []).filter((v) => v.chapter_id === g.chapterId);
                 const fin = vids.filter((v) => lectureState(v) === 'completed').length;
+                const ch = cur.data?.course.subjects.flatMap((x) => x.chapters ?? []).find((c) => c.id === g.chapterId);
                 return {
                   key: g.chapterId,
-                  n: i + 1,
-                  title: g.name,
-                  lines: [`${vids.length} lecture${vids.length === 1 ? '' : 's'}`, fin > 0 ? `${fin} / ${vids.length} completed` : ''],
-                  done: vids.length > 0 && fin === vids.length,
-                  cover: coverOf(g.chapterId),
-                  label: `${g.name}. ${vids.length} lectures. ${fin} completed`,
+                  name: g.name,
+                  icon: ch?.icon_media_id ? cur.data?.media?.[ch.icon_media_id] ?? null : null,
+                  done: fin,
+                  total: vids.length,
+                  unit: 'modules',
+                  badge: vids.length > 0 && fin === vids.length ? <CheckCircle size={22} color={color('semantic/success')} weight="fill" /> : undefined,
+                  label: `${g.name}. ${fin} of ${vids.length} modules completed`,
                   onPress: () => router.push({ pathname: ROUTES.student.videoSubject, params: { subjectId: String(subjectId), name: name ?? '', chapterId: g.chapterId, chapterName: g.name } }),
                 };
               })}

@@ -8,7 +8,8 @@ import {
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { ManageAllBanner } from './ManageAllBanner';
 import { ApiError } from '@/src/api/client';
-import { listCourses, getCurriculum, type Subject } from '@/src/api/courses';
+import { getCurriculum, type Subject } from '@/src/api/courses';
+import { useWorkingCourse } from '@/src/course/useWorkingCourse';
 import { bulkUpdateQuestions, listQuestionBank, type BulkPatch, type QuestionBankRow } from '@/src/api/questionBank';
 import type { Difficulty } from '@/src/api/tests';
 import { mediaRefs, plainText } from '@/src/rich';
@@ -192,10 +193,9 @@ export function QuestionBankView({ embedded }: { embedded?: boolean }) {
 function BulkSheet({ visible, onClose, ids, onDone }: { visible: boolean; onClose: () => void; ids: string[]; onDone: (n: number) => void }) {
   const { color, type, space } = useTheme();
   const [difficulty, setDifficulty] = useState<Difficulty | undefined>();
-  const [courseId, setCourseId] = useState<string | undefined>();
+  const courseId = useWorkingCourse().courseId ?? undefined; // chapters come from the global working course
   const [subjectId, setSubjectId] = useState<string | undefined>();
   const [chapterId, setChapterId] = useState<string | undefined>();
-  const [courses, setCourses] = useState<{ value: string; label: string }[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [add, setAdd] = useState<string[]>([]);
   const [remove, setRemove] = useState<string[]>([]);
@@ -205,8 +205,7 @@ function BulkSheet({ visible, onClose, ids, onDone }: { visible: boolean; onClos
 
   useEffect(() => {
     if (!visible) return;
-    setDifficulty(undefined); setCourseId(undefined); setSubjectId(undefined); setChapterId(undefined); setAdd([]); setRemove([]); setEligible('keep'); setErr(null);
-    listCourses().then((r) => setCourses(r.courses.map((c) => ({ value: c.id, label: c.name })))).catch(() => {});
+    setDifficulty(undefined); setSubjectId(undefined); setChapterId(undefined); setAdd([]); setRemove([]); setEligible('keep'); setErr(null);
   }, [visible]);
 
   useEffect(() => {
@@ -241,8 +240,7 @@ function BulkSheet({ visible, onClose, ids, onDone }: { visible: boolean; onClos
       <View style={{ gap: space.md }}>
         <Text style={[type['type/caption'], { color: color('text/secondary') }]}>Only the fields you set are changed. Wording and answers are never touched here.</Text>
         <SelectField label="Difficulty" value={difficulty} allowClear options={[{ value: 'easy', label: 'Easy' }, { value: 'medium', label: 'Medium' }, { value: 'hard', label: 'Hard' }]} onChange={(v) => setDifficulty(v as Difficulty | undefined)} />
-        <SelectField label="Course (to pick a chapter)" value={courseId} allowClear options={courses} onChange={(v) => { setCourseId(v); setSubjectId(undefined); setChapterId(undefined); }} />
-        <SelectField label="Chapter" value={chapterId} allowClear searchable disabled={!courseId} disabledHint="Choose a course first" options={subjects.flatMap((s) => s.chapters.map((c) => ({ value: c.id, label: `${s.name} › ${c.name}` })))}
+        <SelectField label="Chapter" value={chapterId} allowClear searchable disabled={!courseId} disabledHint="Pick the working course first" options={subjects.flatMap((s) => s.chapters.map((c) => ({ value: c.id, label: `${s.name} › ${c.name}` })))}
           onChange={(v) => { setChapterId(v); setSubjectId(v ? subjects.find((s) => s.chapters.some((c) => c.id === v))?.id : undefined); }} />
         <TagInput label="Add tags" value={add} onChange={setAdd} />
         <TagInput label="Remove tags" value={remove} onChange={setRemove} suggest={false} />

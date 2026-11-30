@@ -6,7 +6,7 @@ import Animated from 'react-native-reanimated';
 import { Flame, Exam, BookOpen, FileText, CaretRight } from 'phosphor-react-native';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/auth/AuthContext';
-import { CollapsingHeader, ErrorBanner, useCollapsingHeader } from '@/src/components';
+import { CollapsingHeader, ErrorBanner, useCollapsingHeader, tabContentWidth } from '@/src/components';
 import { useMe } from '@/src/queries/profile';
 import { useProgress, useProgressBreakdown } from '@/src/queries/progress';
 import { useAttempts, useRecentContent } from '@/src/queries/attempts';
@@ -107,7 +107,7 @@ export default function HomeDashboardRoute() {
         refreshControl={pull.control}
         scrollEventThrottle={16}
         scrollIndicatorInsets={{ top: header.minHeight }}
-        contentContainerStyle={{ paddingTop: header.maxHeight }}
+        contentContainerStyle={{ ...tabContentWidth, paddingTop: header.maxHeight }}
         keyExtractor={() => 'root'}
         renderItem={() => (
           <View style={{ paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space['3xl'] }}>
@@ -222,7 +222,7 @@ function SubscriptionStrip({ state, text, onViewPlans }: { state: SubState; text
   return (
     <View style={[styles.strip, { backgroundColor: color(expiring ? 'semantic/warning' : 'accent/tint'), borderRadius: radius.md, padding: space.md, gap: space.sm }]}>
       <Text style={[type['type/body-m'], { color: color('text/primary'), flex: 1 }]}>
-        {expiring ? text || 'Your plan is expiring soon.' : 'You’re on free access. Unlock all tests and video lectures.'}
+        {expiring ? text || 'Your plan is expiring soon.' : 'You’re on free access. Unlock all tests and video modules.'}
       </Text>
       <Pressable onPress={onViewPlans} accessibilityRole="button" hitSlop={space.xs} style={{ minHeight: 44, justifyContent: 'center' }}>
         <Text style={[type['type/body-m-medium'], { color: expiring ? color('text/primary') : color('accent/default') }]}>{expiring ? 'Renew' : 'View plans'}</Text>

@@ -6,8 +6,6 @@ import { importFlashcards, importPulse, importSchema } from '@/src/api/study';
 import { importStructure } from '@/src/api/structure';
 import { useWorkingCourse } from '@/src/course/useWorkingCourse';
 
-const base = (n: string) => n.trim().toLowerCase().split('/').pop() ?? '';
-
 /** Schema CSV (CR-004 section 3): Course, Subject, Chapter, Topic, then Year | Subtopic | Number of questions repeated. */
 export function SchemaImport() {
   const { courseId, course } = useWorkingCourse();
@@ -30,7 +28,7 @@ export function SchemaImport() {
   );
 }
 
-/** Pulse CSV (section 4): text up to 6000 characters and an image, per subtopic. */
+/** Pulse CSV (CR-004 section 4, CR6): text up to 6000 characters and an image from the ZIP, over a chosen scope. */
 export function PulseImport() {
   const { courseId, course } = useWorkingCourse();
   const qc = useQueryClient();
@@ -38,23 +36,26 @@ export function PulseImport() {
   return (
     <CsvImportScreen<PulseCsvRow>
       title="Pulse: upload CSV"
-      intro="One row per Pulse item. The explanation can be up to 6000 characters; use **bold**, __underline__ and # Heading for formatting. Put the image's file name in Explanation image and choose the images after the file. Subject, chapter and topic must already be in Course Structure; the same subtopic uploaded again is updated."
-      columns={['Course', 'Subject', 'Chapter', 'Topic', 'Subtopic name', 'Explanation (text)', 'Explanation image']}
-      example={'NEET UG,Biology,Cell,Organelles,Mitochondria,"**Powerhouse** of the cell",mito.png'}
+      intro="One row per Pulse item. The explanation can be up to 6000 characters; use **bold**, __underline__ and # Heading for formatting. Put the image's file name in Explanation image and add the images as a ZIP. Subject, chapter and topic must already be in Course Structure; the same subtopic uploaded again is updated."
+      columns={['Subject', 'Chapter', 'Topic', 'Subtopic name', 'Explanation (text)', 'Explanation image']}
+      example={'Biology,Cell,Organelles,Mitochondria,"**Powerhouse** of the cell",mito.png'}
       parse={parse}
-      imageOf={(r) => r.image}
-      imagePurpose="pulse_image"
-      submit={async (rows, images) => {
-        const r = await importPulse(courseId!, rows.map((x) => ({ subject: x.subject, chapter: x.chapter, topic: x.topic, subtopic: x.subtopic, explanation: x.explanation, ...(x.image ? { media_id: images[base(x.image)] } : {}) })));
+      scoped
+      imagesOf={(r) => [r.image]}
+      submit={async (rows, { scope, bundleKey }) => {
+        const r = await importPulse(courseId!, rows.map((x) => ({ subject: x.subject, chapter: x.chapter, topic: x.topic, subtopic: x.subtopic, explanation: x.explanation, image: x.image || undefined })), { scope, bundle_key: bundleKey });
         void qc.invalidateQueries({ queryKey: ['pulse'] });
         void qc.invalidateQueries({ queryKey: ['teacher-pulse'] });
-        return `${r.created} added, ${r.updated} updated`;
+        return { message: `${r.created} added, ${r.updated} updated`, skipped: r.skipped };
       }}
     />
   );
 }
 
-/** Flashcard CSV (section 5): one deck per chapter and topic; an image can go on the back. */
+/**
+ * Flashcard CSV (CR6): one format for admin and teacher, columns matched by heading. One deck per chapter and topic;
+ * pictures on the front and back come from the ZIP.
+ */
 export function FlashcardImport() {
   const { courseId, course } = useWorkingCourse();
   const qc = useQueryClient();
@@ -62,16 +63,16 @@ export function FlashcardImport() {
   return (
     <CsvImportScreen<CardCsvRow>
       title="Flashcards: upload CSV"
-      intro="One row per card. Cards are grouped into one deck per chapter and topic. The back can hold text and an image: put the image's file name in Back image and choose the images after the file. Use **bold**, __underline__ and # Heading for formatting."
-      columns={['Course', 'Subject', 'Chapter', 'Topic', 'Front', 'Back', 'Back image']}
-      example={'NEET UG,Biology,Cell,Organelles,Powerhouse of the cell?,Mitochondria,mito.png'}
+      intro="One row per card. Cards are grouped into one deck per chapter and topic. Front and back can each have a picture: put its file name in Front image or Back image and add the images as a ZIP. Use **bold**, __underline__ and # Heading for formatting."
+      columns={['Subject', 'Chapter', 'Topic', 'Front', 'Back', 'Front image', 'Back image']}
+      example={'Biology,Cell,Organelles,Powerhouse of the cell?,Mitochondria,,mito.png'}
       parse={parse}
-      imageOf={(r) => r.image}
-      imagePurpose="flashcard_image"
-      submit={async (rows, images) => {
-        const r = await importFlashcards(courseId!, rows.map((x) => ({ subject: x.subject, chapter: x.chapter, topic: x.topic, front: x.front, back: x.back, ...(x.image ? { media_id: images[base(x.image)] } : {}) })));
+      scoped
+      imagesOf={(r) => [r.frontImage, r.image]}
+      submit={async (rows, { scope, bundleKey }) => {
+        const r = await importFlashcards(courseId!, rows.map((x) => ({ subject: x.subject, chapter: x.chapter, topic: x.topic, front: x.front, back: x.back, front_image: x.frontImage || undefined, back_image: x.image || undefined })), { scope, bundle_key: bundleKey });
         void qc.invalidateQueries({ queryKey: ['decks'] });
-        return `${r.cards} cards in ${r.decks} deck${r.decks === 1 ? '' : 's'}${r.published ? ', live now' : ', saved as drafts to send for review'}`;
+        return { message: `${r.cards} cards in ${r.decks} deck${r.decks === 1 ? '' : 's'}${r.published ? ', live now' : ', saved as drafts to send for review'}`, skipped: r.skipped };
       }}
     />
   );

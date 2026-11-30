@@ -5,11 +5,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CaretRight, Stack, Exam, Lightning, Minus, Plus } from 'phosphor-react-native';
 import { Switch } from 'react-native';
 import { teacherModules } from '@/src/modules/registry';
-import { CourseSelector, ErrorBanner, InputField, PrimaryButton, SecondaryButton, TextButton, useToast, ScreenHeader, Screen } from '@/src/components';
+import { ErrorBanner, InputField, PrimaryButton, SecondaryButton, TextButton, useToast, ScreenHeader, Screen } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { createTest } from '@/src/api/teacher';
 import { listCourses, type Course } from '@/src/api/courses';
 import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import { defaultCourse } from '@/src/api/courseSelection';
 import { ChapterPickerSheet } from '@/src/teacher/ChapterPickerSheet';
 import { ROUTES } from '@/src/navigation/routes';
@@ -50,9 +51,9 @@ export default function CreateTestRoute() {
   const wc = useWorkingCourse();
   const loadCourseInfo = useCallback(() => {
     listCourses().then(res => {
-      const list = wc.locked ? res.courses.filter((c) => c.id === wc.courseId) : res.courses;
-      setCourses(list);
-      setCourseId((cur) => cur ?? defaultCourse(list, wc.courseId)?.id ?? null);
+      // No per-page course choice: the preset's course (opened from a chapter) or the global working course.
+      setCourses(res.courses);
+      setCourseId((cur) => cur ?? defaultCourse(res.courses.filter((c) => c.id === wc.courseId), wc.courseId)?.id ?? null);
       setLoadError(false);
     }).catch(() => setLoadError(true));
   }, [wc.locked, wc.courseId]);
@@ -118,14 +119,6 @@ export default function CreateTestRoute() {
     }
   };
 
-  // Switching course invalidates the chosen location (its chapter belongs to the old course)
-  const changeCourse = (id: string) => {
-    if (id === courseId) return;
-    setCourseId(id);
-    setLocation(null);
-    setChapterId(null);
-    setSubjectId(null);
-  };
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const goToLocationPicker = () => setPickerOpen(true);
@@ -156,7 +149,7 @@ export default function CreateTestRoute() {
         <View style={{ marginTop: space.xl, gap: space.lg }}>
           <InputField label="Test Title" value={title} onChangeText={setTitle} />
 
-          <CourseSelector courses={courses} value={courseId} onChange={changeCourse} disabled={!!testId} />
+          <CourseLine name={courseId && courseId !== wc.courseId ? courses.find((c) => c.id === courseId)?.name ?? null : null} />
 
           <View>
             <Text style={[type['type/caption'], { color: color('text/secondary'), marginBottom: space.xs }]}>

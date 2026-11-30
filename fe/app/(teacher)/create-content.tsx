@@ -7,13 +7,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { CaretRight, UploadSimple, X } from 'phosphor-react-native';
-import { CourseSelector, ErrorBanner, InputField, PrimaryButton, SecondaryButton, TextButton, useToast, ScreenHeader, Screen } from '@/src/components';
+import { ErrorBanner, InputField, PrimaryButton, SecondaryButton, TextButton, useToast, ScreenHeader, Screen } from '@/src/components';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { LecturePdfEditor, PDF_FIELD, PDF_KINDS, type PdfKind } from '@/src/content/LecturePdfEditor';
 import { createContent } from '@/src/api/teacher';
 import { formatBytes, MAX_VIDEO_BYTES, uploadVideo as uploadVideoFile, type VideoUploadHandle } from '@/src/upload/videoUpload';
 import { listCourses, getCurriculum, type Course } from '@/src/api/courses';
 import { useWorkingCourse } from '@/src/course/useWorkingCourse';
+import { CourseLine } from '@/src/course/CourseLine';
 import { defaultCourse } from '@/src/api/courseSelection';
 import { ApiError } from '@/src/api/client';
 import { ChapterPickerSheet } from '@/src/teacher/ChapterPickerSheet';
@@ -59,7 +60,8 @@ export default function CreateContentRoute() {
   const loadCourseInfo = useCallback(async () => {
     try {
       const res = await listCourses();
-      const list = wc.locked ? res.courses.filter((c) => c.id === wc.courseId) : res.courses;
+      // Pages don't pick a course any more: new content goes to the global working course.
+      const list = res.courses.filter((c) => c.id === wc.courseId);
       setCourses(list);
       const first = defaultCourse(list, wc.courseId);
       if (first) {
@@ -158,20 +160,7 @@ export default function CreateContentRoute() {
     setDocBody('');
   };
 
-  // Switching course: drop the old location and default to the new course's first chapter (as on first load)
-  const changeCourse = async (id: string) => {
-    if (id === courseId) return;
-    setCourseId(id);
-    setLocation(null);
-    setChapterId(null);
-    try {
-      const cRes = await getCurriculum(id);
-      const chaps = cRes.course.subjects.flatMap((s: any) => s.chapters);
-      setChapterId(chaps.length > 0 ? chaps[0].id : null);
-    } catch {
-      setLoadError(true);
-    }
-  };
+
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const goToLocationPicker = () => setPickerOpen(true);
@@ -255,7 +244,7 @@ export default function CreateContentRoute() {
         <View style={{ marginTop: space.lg, gap: space.lg }}>
           <InputField label="Title" value={title} onChangeText={setTitle} />
 
-          <CourseSelector courses={courses} value={courseId} onChange={changeCourse} />
+          <CourseLine name={courses.find((c) => c.id === courseId)?.name ?? null} />
 
           <Pressable
             onPress={goToLocationPicker}

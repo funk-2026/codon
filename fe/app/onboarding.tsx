@@ -34,7 +34,7 @@ export default function OnboardingRoute() {
   };
 
   return (
-    <Screen>
+    <Screen wide>
       <View style={{ alignItems: 'flex-end', paddingHorizontal: space.md, minHeight: 44 }}>
         {!last ? <TextButton label="Skip" onPress={() => void done()} /> : null}
       </View>

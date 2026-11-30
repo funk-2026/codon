@@ -187,11 +187,12 @@ type AttemptAnswer struct {
 }
 
 type CSVImportBatch struct {
-	ID          uuid.UUID    `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
-	TeacherID   uuid.UUID    `gorm:"type:uuid;not null" json:"teacher_id"`
-	Teacher     User         `gorm:"foreignKey:TeacherID" json:"-"`
-	TestID      uuid.UUID    `gorm:"type:uuid;not null" json:"test_id"`
-	Test        Test         `gorm:"foreignKey:TestID" json:"test,omitempty"`
+	ID        uuid.UUID `gorm:"type:uuid;default:gen_random_uuid();primaryKey" json:"id"`
+	TeacherID uuid.UUID `gorm:"type:uuid;not null" json:"teacher_id"`
+	Teacher   User      `gorm:"foreignKey:TeacherID" json:"-"`
+	// TestID is the one test an import fills; nil for a scoped QBank import that files rows by chapter (CR6).
+	TestID      *uuid.UUID   `gorm:"type:uuid" json:"test_id,omitempty"`
+	Test        *Test        `gorm:"foreignKey:TestID" json:"test,omitempty"`
 	FileKey     string       `gorm:"type:text;not null" json:"file_key"`
 	TotalRows   int          `json:"total_rows"`
 	SuccessRows int          `json:"success_rows"`
@@ -209,6 +210,9 @@ type CSVImportBatch struct {
 	Summary            JSONB      `gorm:"type:jsonb" json:"summary,omitempty"`
 	ParentBatchID      *uuid.UUID `gorm:"type:uuid" json:"parent_batch_id,omitempty"`
 	AllowContentUpdate bool       `gorm:"not null;default:false" json:"allow_content_update"`
+	// CourseID and Scope are set on a scoped QBank import (CR6).
+	CourseID *uuid.UUID `gorm:"type:uuid" json:"course_id,omitempty"`
+	Scope    JSONB      `gorm:"type:jsonb" json:"scope,omitempty"`
 }
 
 type CSVImportRowError struct {
